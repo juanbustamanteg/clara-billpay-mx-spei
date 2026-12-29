@@ -276,4 +276,33 @@ th:last-child, td:last-child { padding-right: 24px; }
 }
 .drop-area:hover { background: #EFF6FF; }
 .modal-footer { display: flex; justify-content: flex-end; gap: 12px; padding-top: 8px; }
+
+/* Live Credit & Friction Impact Strip + Inline Controls */
+.credit-strip {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;
+  background: var(--colors-bg-subtle); border: 1px solid var(--colors-border-base);
+  border-radius: 8px; padding: 10px 16px; margin-bottom: 18px; font-size: 13px; color: var(--colors-fg-med);
+}
+.credit-bar-wrap { display: inline-flex; align-items: center; gap: 10px; }
+.credit-bar { width: 120px; height: 7px; background: var(--colors-border-base); border-radius: 99px; overflow: hidden; }
+.credit-bar-fill { height: 100%; background: var(--colors-clara-blue-500); border-radius: 99px; transition: width 220ms var(--ease); }
+.inline-select {
+  border: 1px solid transparent; background: transparent; font-family: inherit; font-size: 13.5px;
+  color: var(--colors-fg-med); padding: 4px 6px; border-radius: 6px; cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.inline-select:hover, .inline-select:focus { border-color: var(--colors-border-ctrl); background: #FFFFFF; outline: none; }
+.split-row {
+  background: var(--colors-bg-subtle); border: 1px solid var(--colors-border-base); border-radius: 8px;
+  padding: 9px 11px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.split-input {
+  width: 112px; height: 32px; border: 1px solid var(--colors-border-ctrl); border-radius: 6px;
+  padding: 0 8px; text-align: right; font-family: inherit; font-size: 13px; color: var(--colors-fg-high);
+}
+.modal-card.wide { width: 720px; max-width: 95vw; }
+.erp-preview-wrap { max-height: 260px; overflow-y: auto; border: 1px solid var(--colors-border-base); border-radius: 8px; }
+.erp-preview-wrap table th { font-size: 11px; height: 34px; padding: 0 10px; }
+.erp-preview-wrap table td { font-size: 12px; padding: 6px 10px; height: auto; }
+.erp-preview-wrap table tr { height: auto; }
 .hidden { display: none !important; }

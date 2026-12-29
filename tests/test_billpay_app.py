@@ -214,14 +214,19 @@ class TestSmartBulkV3Reconciliation(unittest.TestCase):
             self.assertEqual(retry["q2_not_auto_before_pct"], 50.0)
             self.assertEqual(retry["q2_not_auto_after_pct"], 0.0)
 
-            # AC4: Desktop ERP Export (UTF-8 BOM, excludes blocked B-4, 3+1+1 = 5 rows, exact sum)
-            erp_csv = export_desktop_erp_csv(res)
-            self.assertTrue(erp_csv.startswith("\ufeff"))
-            erp_rows = list(csv.DictReader(io.StringIO(erp_csv.lstrip("\ufeff"))))
-            self.assertEqual(len(erp_rows), 5)
-            self.assertNotIn("B-4", {r["payment_id"] for r in erp_rows})
-            b1_sum = sum(Decimal(r["allocated_mxn"]) for r in erp_rows if r["payment_id"] == "B-1")
-            self.assertEqual(b1_sum, Decimal("30000.00"))
+            # AC4: Desktop ERP Export (UTF-8 BOM double-entry poliza for CONTPAQi / Aspel / SAP B1)
+            for fmt in ("CONTPAQI", "ASPEL_COI", "SAP_B1"):
+                erp_csv = export_desktop_erp_csv(res, erp_format=fmt)
+                self.assertTrue(erp_csv.startswith("\ufeff"))
+                erp_rows = list(csv.DictReader(io.StringIO(erp_csv.lstrip("\ufeff"))))
+                # 5 allocations x 2 double-entry lines (Debit AP + Credit Funding) = 10 rows
+                self.assertEqual(len(erp_rows), 10)
+                self.assertNotIn("B-4", {r["payment_id"] for r in erp_rows})
+                tot_debit = sum(Decimal(r["debit_mxn"]) for r in erp_rows)
+                tot_credit = sum(Decimal(r["credit_mxn"]) for r in erp_rows)
+                self.assertEqual(tot_debit, tot_credit)
+                b1_debit = sum(Decimal(r["debit_mxn"]) for r in erp_rows if r["payment_id"] == "B-1")
+                self.assertEqual(b1_debit, Decimal("30000.00"))
 
     def test_empty_unseen_company_graceful_handling(self):
         with tempfile.TemporaryDirectory() as tmp:

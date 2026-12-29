@@ -135,13 +135,15 @@
           <div><div class="kpi-item-label">Projected auto-match rate</div><div class="kpi-item-val" id="kpi-rate">—</div></div>
         </div>
 
+        <div class="credit-strip" id="credit-strip"></div>
+
         <div class="toolbar">
           <div class="toolbar-left">
             <button class="btn btn-ghost" onclick="openUploadModal()"><span class="ic" data-ic="plus"></span>New bulk batch</button>
             <button class="btn btn-ghost" onclick="runProvaRetry()">Run Provider A T+1 Retry</button>
           </div>
           <div class="toolbar-right">
-            <button class="btn btn-secondary" onclick="exportErpCsv()"><span class="ic" data-ic="download"></span>Export for ERP</button>
+            <button class="btn btn-secondary" onclick="openErpModal()"><span class="ic" data-ic="download"></span>Export for ERP</button>
             <button class="btn btn-primary" id="btn-dispatch" onclick="openConfirmModal()"><span class="ic" data-ic="plus"></span>Confirm &amp; send</button>
           </div>
         </div>
@@ -305,8 +307,36 @@
       <div id="confirm-summary"></div>
       <div class="modal-footer">
         <button class="btn btn-ghost" onclick="closeAllOverlays()">Cancel</button>
-        <button class="btn btn-secondary" onclick="exportErpCsv()"><span class="ic" data-ic="download"></span>Export ERP CSV</button>
+        <button class="btn btn-secondary" onclick="closeAllOverlays(); openErpModal();"><span class="ic" data-ic="download"></span>Preview ERP Poliza</button>
         <button class="btn btn-primary" onclick="executeDispatch()">Send SPEI batch</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== CLARA 720px MODAL: DESKTOP ERP LAYOUT & POLIZA PREVIEW ===== -->
+  <div class="modal-wrap" id="modal-erp">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h2 class="modal-title">Export Desktop ERP Reconciliation</h2>
+        <button class="icon-btn" onclick="closeAllOverlays()"><span class="ic" data-ic="close"></span></button>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <span style="font-size:14px;color:var(--colors-fg-med);">Select Mexican ERP layout (double-entry poliza with CFDI UUID):</span>
+        <select id="erp-format-select" class="btn btn-ghost" onchange="refreshErpPreview()">
+          <option value="CONTPAQI">CONTPAQi Contabilidad (CSV Poliza)</option>
+          <option value="ASPEL_COI">Aspel COI (Poliza Layout)</option>
+          <option value="SAP_B1">SAP Business One (Journal Entry)</option>
+        </select>
+      </div>
+      <div class="erp-preview-wrap">
+        <table>
+          <thead><tr><th>Poliza</th><th>Account</th><th>CFDI UUID</th><th style="text-align:right;">Debit</th><th style="text-align:right;">Credit</th></tr></thead>
+          <tbody id="erp-preview-tbody"></tbody>
+        </table>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="closeAllOverlays()">Close</button>
+        <button class="btn btn-primary" onclick="exportErpCsv()"><span class="ic" data-ic="download"></span>Download ERP CSV (UTF-8 BOM)</button>
       </div>
     </div>
   </div>

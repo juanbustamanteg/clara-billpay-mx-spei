@@ -50,6 +50,7 @@ function closeAllOverlays() {
   document.getElementById('slide-drawer').classList.remove('open');
   document.getElementById('modal-upload').classList.remove('open');
   document.getElementById('modal-confirm').classList.remove('open');
+  document.getElementById('modal-erp').classList.remove('open');
 }
 
 function switchWorkspace(mode) {
@@ -153,6 +154,24 @@ function renderBatch(flashIdx = -1) {
   document.getElementById('cnt-ready').textContent = s.ready_auto_link;
   document.getElementById('cnt-blocked').textContent = s.blocked;
 
+  // Live Credit Line Utilization, Fee Preview & Friction Impact Strip
+  const activeRows = b.rows.filter(r => !r.blocked);
+  const creditAmt = activeRows.filter(r => r.funding === 'CREDIT_LINE').reduce((a, r) => a + Number(r.amount_mxn), 0);
+  const creditLine = Number(b.credit_line_mxn || 0);
+  const utilPct = creditLine > 0 ? Math.min(100, (100 * creditAmt / creditLine)) : 0;
+  const finFee = creditAmt * 0.02;
+  const speiFee = activeRows.length * 9;
+  const q2Before = b.q2_settled_count > 0 ? (100 * b.q2_not_auto_count / b.q2_settled_count) : 0;
+  const q2After = (b.q2_settled_count + activeRows.length) > 0 ? (100 * b.q2_not_auto_count / (b.q2_settled_count + activeRows.length)) : 0;
+  document.getElementById('credit-strip').innerHTML = `
+    <div class="credit-bar-wrap">
+      <span><strong>Credit line impact:</strong> ${fmtMxn(creditAmt)} / ${fmtMxn(creditLine)} (${utilPct.toFixed(1)}%)</span>
+      <div class="credit-bar"><div class="credit-bar-fill" style="width:${utilPct.toFixed(1)}%"></div></div>
+    </div>
+    <div><strong>Fees:</strong> Financing (2%) ${fmtMxn(finFee)} · SPEI ($9/tx) ${fmtMxn(speiFee)}</div>
+    <div><strong>Q2 friction impact:</strong> ${q2Before.toFixed(1)}% &rarr; <span style="color:var(--green-fg);font-weight:600;">${q2After.toFixed(1)}%</span></div>
+  `;
+
   const visible = b.rows.map((r, idx) => ({r, idx})).filter(({r}) => {
     if (subFilter === 'ready') return r.status === 'READY_AUTO_LINK';
     if (subFilter === 'blocked') return r.blocked;
@@ -174,7 +193,12 @@ function renderBatch(flashIdx = -1) {
     return `<tr class="row-click ${idx===flashIdx?'row-flash':''}" onclick="openDrawer(${idx})">
       <td><div class="cell-primary">${r.supplier_id}</div><div class="cell-sub">${r.payment_id} · ${r.audit_note}</div></td>
       <td class="amount">${fmtMxn(r.amount_mxn)}</td>
-      <td>${humanMethod(r.funding, r.provider)}</td>
+      <td>
+        <select class="inline-select" onclick="event.stopPropagation()" onchange="changeRowFunding(${idx}, this.value)" ${r.blocked?'disabled':''}>
+          <option value="CREDIT_LINE" ${r.funding==='CREDIT_LINE'?'selected':''}>Credit line · Provider B</option>
+          <option value="OWN_FUNDS" ${r.funding==='OWN_FUNDS'?'selected':''}>Digital account · Provider A</option>
+        </select>
+      </td>
       <td><span class="pill ${cls}">${lbl}</span></td>
       <td><span class="type-cell"><span class="ic" style="color:var(--colors-fg-low);">${window.CLARA_ICONS.supplier}</span>Supplier</span></td>
       <td style="text-align:right;">${act}</td>
@@ -182,16 +206,41 @@ function renderBatch(flashIdx = -1) {
   }).join('');
 }
 
+function changeRowFunding(idx, newFunding) {
+  const r = currentBatch.rows[idx];
+  r.funding = newFunding;
+  r.provider = newFunding === 'CREDIT_LINE' ? 'PROV_B' : 'PROV_A';
+  renderBatch(idx);
+  setTimeout(() => renderBatch(-1), 450);
+  showToast(`Switched ${r.payment_id} to ${humanMethod(r.funding, r.provider)} — credit utilization & fees updated live.`);
+}
+
+let drawerRowIdx = -1;
+
 function openDrawer(idx) {
+  drawerRowIdx = idx;
   const r = currentBatch.rows[idx];
   if (!r) return;
   const [cls, lbl] = pillForStatus(r);
-  const totalAlloc = r.allocations.reduce((a, x) => a + Number(x.allocated_mxn), 0);
-  const allocCards = r.allocations.length ? r.allocations.map(a => `
-    <div class="alloc-card">
-      <div><div class="cell-primary">${a.obligation_id}</div><div class="cell-sub">Due ${a.due_at} · Remaining ${fmtMxn(a.remaining_balance_mxn)}</div></div>
-      <div class="amount" style="padding-right:0 !important;">${fmtMxn(a.allocated_mxn)}</div>
-    </div>`).join('') : '<div style="color:var(--colors-fg-low);font-size:13.5px;margin:12px 0;">No open invoice linked (blocked duplicate or requires manual UUID).</div>';
+  const allocMap = {};
+  (r.allocations || []).forEach(a => { allocMap[a.obligation_id] = Number(a.allocated_mxn); });
+  const pool = (r.supplier_open_obligations && r.supplier_open_obligations.length)
+    ? r.supplier_open_obligations
+    : (r.allocations || []).map(a => ({obligation_id: a.obligation_id, due_at: a.due_at, amount_mxn: a.obligation_amount_mxn || a.allocated_mxn}));
+
+  const editorHtml = r.blocked
+    ? '<div style="color:var(--red-fg);font-size:13.5px;margin:12px 0;">Blocked duplicate / already-settled UUID — excluded to prevent double payment.</div>'
+    : pool.map((o, j) => {
+        const checked = allocMap[o.obligation_id] !== undefined;
+        const val = checked ? allocMap[o.obligation_id].toFixed(2) : '0.00';
+        return `<div class="split-row">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" class="split-chk" data-oid="${o.obligation_id}" data-due="${o.due_at}" data-obamt="${o.amount_mxn}" ${checked?'checked':''} onchange="toggleSplitRow(this, ${j})">
+            <div><div class="cell-primary">${o.obligation_id}</div><div class="cell-sub">Due ${o.due_at} · Open ${fmtMxn(o.amount_mxn)}</div></div>
+          </label>
+          <input type="number" step="0.01" min="0" class="split-input" id="split-val-${j}" value="${val}" ${checked?'':'disabled'} oninput="updateSplitBalance()">
+        </div>`;
+      }).join('');
 
   document.getElementById('drawer-body').innerHTML = `
     <div class="drawer-top">
@@ -200,20 +249,69 @@ function openDrawer(idx) {
     </div>
     <span class="pill ${cls}">${lbl}</span>
     <div class="drawer-amt">${fmtMxn(r.amount_mxn)}</div>
-    <div style="color:var(--colors-fg-low);font-size:14px;margin-bottom:18px;">${r.supplier_id} · ${r.payment_id}</div>
+    <div style="color:var(--colors-fg-low);font-size:14px;margin-bottom:16px;">${r.supplier_id} · ${r.payment_id}</div>
     <div class="kv-row"><span class="kv-k">Payment method</span><span class="kv-v">${humanMethod(r.funding, r.provider)}</span></div>
-    <div class="kv-row"><span class="kv-k">Type</span><span class="kv-v">Supplier</span></div>
     <div class="kv-row"><span class="kv-k">Pre-flight note</span><span class="kv-v" style="max-width:230px;">${r.audit_note}</span></div>
-    <div style="font-size:12px;font-weight:600;text-transform:uppercase;color:var(--colors-fg-low);margin:20px 0 10px;">Matched SAT Invoices (${r.allocations.length})</div>
-    ${allocCards}
-    ${r.allocations.length ? `<div class="sum-banner">Allocated ${fmtMxn(totalAlloc)} · $0.00 unallocated</div>` : ''}
+    <div style="font-size:12px;font-weight:600;text-transform:uppercase;color:var(--colors-fg-low);margin:18px 0 8px;">Interactive SAT Invoice Split Editor (${pool.length} open)</div>
+    ${editorHtml}
+    ${!r.blocked ? '<div class="sum-banner" id="split-balance-banner">Calculating...</div>' : ''}
   `;
-  document.getElementById('drawer-footer').innerHTML = (!r.blocked && r.status !== 'READY_AUTO_LINK')
-    ? `<button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="acceptRow(${idx}); closeAllOverlays();">Confirm invoice link</button>`
+  document.getElementById('drawer-footer').innerHTML = !r.blocked
+    ? `<button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="saveCustomSplit()">Save &amp; confirm invoice split</button>`
     : `<button class="btn btn-ghost" style="width:100%;justify-content:center;" onclick="closeAllOverlays()">Close</button>`;
 
   document.getElementById('backdrop').classList.add('open');
   document.getElementById('slide-drawer').classList.add('open');
+  if (!r.blocked) updateSplitBalance();
+}
+
+function toggleSplitRow(chk, j) {
+  const inp = document.getElementById('split-val-' + j);
+  inp.disabled = !chk.checked;
+  inp.value = chk.checked ? Number(chk.getAttribute('data-obamt')).toFixed(2) : '0.00';
+  updateSplitBalance();
+}
+
+function updateSplitBalance() {
+  const r = currentBatch.rows[drawerRowIdx];
+  const target = Number(r.amount_mxn);
+  let sum = 0;
+  document.querySelectorAll('.split-chk').forEach((chk, j) => {
+    if (chk.checked) sum += Number(document.getElementById('split-val-' + j).value || 0);
+  });
+  const rem = target - sum;
+  const el = document.getElementById('split-balance-banner');
+  if (!el) return;
+  el.style.background = Math.abs(rem) <= 0.05 ? 'var(--green-bg)' : 'var(--amber-bg)';
+  el.style.color = Math.abs(rem) <= 0.05 ? 'var(--green-fg)' : 'var(--amber-fg)';
+  el.textContent = `Allocated ${fmtMxn(sum)} of ${fmtMxn(target)} · ${fmtMxn(Math.abs(rem))} ${rem >= -0.05 ? 'unallocated' : 'over-allocated'}`;
+}
+
+function saveCustomSplit() {
+  const r = currentBatch.rows[drawerRowIdx];
+  const newAllocs = [];
+  document.querySelectorAll('.split-chk').forEach((chk, j) => {
+    if (!chk.checked) return;
+    const allocAmt = Number(document.getElementById('split-val-' + j).value || 0);
+    if (allocAmt <= 0) return;
+    const obAmt = Number(chk.getAttribute('data-obamt'));
+    newAllocs.push({
+      obligation_id: chk.getAttribute('data-oid'),
+      due_at: chk.getAttribute('data-due'),
+      obligation_amount_mxn: obAmt.toFixed(2),
+      allocated_mxn: allocAmt.toFixed(2),
+      remaining_balance_mxn: Math.max(0, obAmt - allocAmt).toFixed(2),
+    });
+  });
+  if (!newAllocs.length) { showToast('Select at least one SAT invoice to allocate.'); return; }
+  r.allocations = newAllocs;
+  r.status = 'READY_AUTO_LINK';
+  r.audit_note = `Custom split confirmed (${newAllocs.length} SAT invoice${newAllocs.length>1?'s':''} linked).`;
+  recalcSummary();
+  closeAllOverlays();
+  renderBatch(drawerRowIdx);
+  setTimeout(() => renderBatch(-1), 650);
+  showToast(`Saved custom split for ${r.payment_id} (${newAllocs.length} invoice(s) linked).`);
 }
 
 function openHistoryDrawer(p) {
@@ -274,9 +372,13 @@ function openConfirmModal() {
   document.getElementById('modal-confirm').classList.add('open');
 }
 
-function executeDispatch() {
+async function executeDispatch() {
+  const res = await fetch('/api/dispatch', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(currentBatch)
+  });
+  const d = await res.json();
   closeAllOverlays();
-  showToast(`Dispatched ${currentBatch.summary.dispatchable_rows} SPEI payments (${currentBatch.summary.blocked} duplicate safely excluded).`);
+  showToast(`Dispatched ${d.dispatched} SPEI payments — now live in the Payments tab (${currentBatch.summary.blocked} blocked duplicate excluded).`);
 }
 
 async function runProvaRetry() {
@@ -285,12 +387,38 @@ async function runProvaRetry() {
   showToast(`Provider A T+1 retry checked ${d.candidates_checked} payments: ${d.newly_matched_count} newly matched (${d.q2_not_auto_before_pct}% -> ${d.q2_not_auto_after_pct}%).`);
 }
 
+async function openErpModal() {
+  document.getElementById('backdrop').classList.add('open');
+  document.getElementById('modal-erp').classList.add('open');
+  await refreshErpPreview();
+}
+
+async function refreshErpPreview() {
+  const fmt = document.getElementById('erp-format-select').value;
+  const res = await fetch('/api/erp-preview', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({batch: currentBatch, erp_format: fmt})
+  });
+  const d = await res.json();
+  document.getElementById('erp-preview-tbody').innerHTML = d.entries.map(e => `
+    <tr>
+      <td><strong>${e.poliza_ref}</strong></td>
+      <td>${e.account_code}</td>
+      <td>${e.obligation_uuid}</td>
+      <td style="text-align:right;font-variant-numeric:tabular-nums;">${Number(e.debit_mxn)>0 ? fmtMxn(e.debit_mxn) : '—'}</td>
+      <td style="text-align:right;font-variant-numeric:tabular-nums;">${Number(e.credit_mxn)>0 ? fmtMxn(e.credit_mxn) : '—'}</td>
+    </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:#71757A;padding:18px;">No allocated rows to export.</td></tr>';
+}
+
 async function exportErpCsv() {
-  const res = await fetch('/api/export-erp', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(currentBatch)});
+  const sel = document.getElementById('erp-format-select');
+  const fmt = sel ? sel.value : 'CONTPAQI';
+  const res = await fetch(`/api/export-erp?format=${encodeURIComponent(fmt)}`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(currentBatch)});
   const blob = await res.blob();
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = `${currentCompany}_erp_reconciliation.csv`; a.click();
-  showToast(`Exported ${currentCompany}_erp_reconciliation.csv (UTF-8 BOM, Desktop ERP ready).`);
+  a.href = URL.createObjectURL(blob); a.download = `${currentCompany}_${fmt.toLowerCase()}_poliza.csv`; a.click();
+  closeAllOverlays();
+  showToast(`Exported ${currentCompany}_${fmt.toLowerCase()}_poliza.csv (UTF-8 BOM double-entry poliza ready).`);
 }
 
 async function loadHistory() {

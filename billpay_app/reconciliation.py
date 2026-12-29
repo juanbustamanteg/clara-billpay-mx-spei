@@ -356,6 +356,7 @@ def validate_bulk_batch(
             counts["manual_review"] += 1
             counts["dispatchable_rows"] += 1
 
+        sup_all_open = [o.to_dict() for o in ctx.open_obligations if o.supplier_id == supplier_id]
         evaluated.append({
             "row_index": idx,
             "payment_id": payment_ref,
@@ -369,6 +370,7 @@ def validate_bulk_batch(
             "blocked": blocked,
             "audit_note": audit_note,
             "allocations": allocations,
+            "supplier_open_obligations": sup_all_open,
         })
 
     dispatchable = counts["dispatchable_rows"]
@@ -377,6 +379,10 @@ def validate_bulk_batch(
 
     return {
         "company_id": ctx.company_id,
+        "credit_line_mxn": _fmt2(_dec(ctx.metadata.get("credit_line_mxn"))),
+        "erp_type": ctx.metadata.get("erp_type", ""),
+        "q2_settled_count": ctx.q2_settled_count,
+        "q2_not_auto_count": ctx.q2_not_auto_count,
         "sat_status": ctx.sat_status,
         "sat_reason": ctx.sat_reason,
         "summary": {
@@ -436,38 +442,85 @@ def run_prova_t1_retry(ctx: CompanyContext, tolerance: Decimal = ROUNDING_TOLERA
     }
 
 
-def export_desktop_erp_csv(validated_result: Dict[str, Any]) -> str:
+def build_erp_journal_entries(validated_result: Dict[str, Any], erp_format: str = "CONTPAQI") -> List[Dict[str, str]]:
     """
-    Generate UTF-8 with BOM reconciliation CSV ready for CONTPAQi / Aspel / SAP B1.
-    Excludes blocked duplicates; guarantees 1 row per payment_id x obligation_uuid.
+    Build Mexican Desktop ERP double-entry poliza lines (Debit Supplier Payable / Credit Funding)
+    formatted for CONTPAQi, Aspel COI, or SAP Business One.
     """
-    buf = io.StringIO()
-    buf.write("\ufeff")  # UTF-8 BOM for Excel & Mexican Desktop ERPs
-    fields = [
-        "company_id", "payment_id", "supplier_id", "obligation_uuid", "due_at",
-        "allocated_mxn", "remaining_balance_mxn", "match_method", "funding", "provider", "audit_note",
-    ]
-    writer = csv.DictWriter(buf, fieldnames=fields)
-    writer.writeheader()
+    fmt = (erp_format or "CONTPAQI").strip().upper()
+    acct_map = {
+        "CONTPAQI": {"ap": "201-01-001 Proveedores Nacionales", "credit": "205-02-001 Clara Linea de Credito", "bank": "102-01-001 Clara Cuenta Digital"},
+        "ASPEL_COI": {"ap": "2110-001-000 Proveedores", "credit": "2120-004-000 Credito Clara BillPay", "bank": "1120-002-000 Bancos Cuenta Digital"},
+        "SAP_B1": {"ap": "210100 AP Trade Payables", "credit": "210500 Clara Credit Facility", "bank": "110200 Clara SPEI Cash"},
+    }.get(fmt, {"ap": "201-01-001 Proveedores", "credit": "205-02-001 Clara Credito", "bank": "102-01-001 Cuenta Digital"})
 
-    for row in validated_result["rows"]:
-        if row["blocked"] or not row["allocations"]:
+    entries: List[Dict[str, str]] = []
+    poliza_no = 1
+    for row in validated_result.get("rows", []):
+        if row.get("blocked") or not row.get("allocations"):
             continue
         method = "AUTO" if row["status"] == "READY_AUTO_LINK" else f"AUTO_{row['status']}"
+        credit_acct = acct_map["credit"] if row.get("funding") == "CREDIT_LINE" else acct_map["bank"]
         for alloc in row["allocations"]:
-            writer.writerow({
+            amt = _fmt2(_dec(alloc["allocated_mxn"]))
+            # Debit line (Supplier AP Payable)
+            entries.append({
+                "erp_format": fmt,
+                "poliza_ref": f"EG-{poliza_no:04d}",
                 "company_id": row["company_id"],
                 "payment_id": row["payment_id"],
                 "supplier_id": row["supplier_id"],
                 "obligation_uuid": alloc["obligation_id"],
-                "due_at": alloc["due_at"],
-                "allocated_mxn": alloc["allocated_mxn"],
-                "remaining_balance_mxn": alloc["remaining_balance_mxn"],
+                "due_at": alloc.get("due_at", ""),
+                "account_code": acct_map["ap"],
+                "debit_mxn": amt,
+                "credit_mxn": "0.00",
+                "allocated_mxn": amt,
+                "remaining_balance_mxn": alloc.get("remaining_balance_mxn", "0.00"),
                 "match_method": method,
                 "funding": row["funding"],
                 "provider": row["provider"],
-                "audit_note": row["audit_note"],
+                "audit_note": row.get("audit_note", ""),
             })
+            # Credit line (Clara Credit Line or Digital Account)
+            entries.append({
+                "erp_format": fmt,
+                "poliza_ref": f"EG-{poliza_no:04d}",
+                "company_id": row["company_id"],
+                "payment_id": row["payment_id"],
+                "supplier_id": row["supplier_id"],
+                "obligation_uuid": alloc["obligation_id"],
+                "due_at": alloc.get("due_at", ""),
+                "account_code": credit_acct,
+                "debit_mxn": "0.00",
+                "credit_mxn": amt,
+                "allocated_mxn": amt,
+                "remaining_balance_mxn": alloc.get("remaining_balance_mxn", "0.00"),
+                "match_method": method,
+                "funding": row["funding"],
+                "provider": row["provider"],
+                "audit_note": row.get("audit_note", ""),
+            })
+        poliza_no += 1
+    return entries
+
+
+def export_desktop_erp_csv(validated_result: Dict[str, Any], erp_format: str = "CONTPAQI") -> str:
+    """
+    Generate UTF-8 with BOM reconciliation CSV ready for CONTPAQi / Aspel COI / SAP B1.
+    Excludes blocked duplicates; guarantees 1 row per payment_id x obligation_uuid (or double-entry poliza).
+    """
+    buf = io.StringIO()
+    buf.write("\ufeff")  # UTF-8 BOM for Excel & Mexican Desktop ERPs
+    fields = [
+        "erp_format", "poliza_ref", "company_id", "payment_id", "supplier_id", "obligation_uuid", "due_at",
+        "account_code", "debit_mxn", "credit_mxn", "allocated_mxn", "remaining_balance_mxn",
+        "match_method", "funding", "provider", "audit_note",
+    ]
+    writer = csv.DictWriter(buf, fieldnames=fields)
+    writer.writeheader()
+    for entry in build_erp_journal_entries(validated_result, erp_format=erp_format):
+        writer.writerow(entry)
     return buf.getvalue()
 
 

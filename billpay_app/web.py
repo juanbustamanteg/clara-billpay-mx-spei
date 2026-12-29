@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlparse
 
 from .reconciliation import (
     build_demo_batch_for_company,
+    build_erp_journal_entries,
     export_desktop_erp_csv,
     load_company_context,
     run_prova_t1_retry,
@@ -53,6 +54,7 @@ def _load_company_payments(data_dir: Path, cid: str) -> List[Dict[str, str]]:
 def serve_app(data_dir: Path, host: str = "127.0.0.1", port: int = 8765) -> None:
     data_dir = Path(data_dir)
     companies_list = _load_company_list(data_dir)
+    session_dispatched: Dict[str, List[Dict[str, str]]] = {}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args: Any) -> None:
@@ -83,7 +85,8 @@ def serve_app(data_dir: Path, host: str = "127.0.0.1", port: int = 8765) -> None
                 self._send(200, json.dumps(companies_list[:200]).encode("utf-8"), "application/json")
             elif parsed.path == "/api/payments":
                 cid = (qs.get("company_id") or [companies_list[0]["company_id"]])[0]
-                self._send(200, json.dumps(_load_company_payments(data_dir, cid)).encode("utf-8"), "application/json")
+                hist = list(session_dispatched.get(cid, [])) + _load_company_payments(data_dir, cid)
+                self._send(200, json.dumps(hist).encode("utf-8"), "application/json")
             elif parsed.path == "/api/invoices":
                 cid = (qs.get("company_id") or [companies_list[0]["company_id"]])[0]
                 ctx = load_company_context(data_dir, cid)
@@ -133,9 +136,40 @@ def serve_app(data_dir: Path, host: str = "127.0.0.1", port: int = 8765) -> None
                 cid = (qs.get("company_id") or [companies_list[0]["company_id"]])[0]
                 ctx = load_company_context(data_dir, cid)
                 self._send(200, json.dumps(run_prova_t1_retry(ctx)).encode("utf-8"), "application/json")
+            elif parsed.path == "/api/revalidate-batch":
+                cid = (qs.get("company_id") or [companies_list[0]["company_id"]])[0]
+                ctx = load_company_context(data_dir, cid)
+                rows = json.loads(raw_body)
+                res = validate_bulk_batch(ctx, rows)
+                self._send(200, json.dumps(res).encode("utf-8"), "application/json")
+            elif parsed.path == "/api/erp-preview":
+                payload = json.loads(raw_body)
+                entries = build_erp_journal_entries(payload["batch"], erp_format=payload.get("erp_format", "CONTPAQI"))
+                self._send(200, json.dumps({"erp_format": payload.get("erp_format", "CONTPAQI"), "entries": entries}).encode("utf-8"), "application/json")
             elif parsed.path == "/api/export-erp":
-                csv_text = export_desktop_erp_csv(json.loads(raw_body))
+                fmt = (qs.get("format") or ["CONTPAQI"])[0]
+                csv_text = export_desktop_erp_csv(json.loads(raw_body), erp_format=fmt)
                 self._send(200, csv_text.encode("utf-8"), "text/csv; charset=utf-8")
+            elif parsed.path == "/api/dispatch":
+                payload = json.loads(raw_body)
+                cid = payload["company_id"]
+                new_pmts = []
+                for r in payload.get("rows", []):
+                    if r.get("blocked"):
+                        continue
+                    new_pmts.append({
+                        "payment_id": r["payment_id"],
+                        "company_id": cid,
+                        "created_at": "2026-07-06 09:15:00",
+                        "origin": "SMART_BULK_V3",
+                        "funding": r["funding"],
+                        "provider": r["provider"],
+                        "amount_mxn": r["amount_mxn"],
+                        "status": "SETTLED",
+                        "fee_mxn": "9.00",
+                    })
+                session_dispatched[cid] = new_pmts + session_dispatched.get(cid, [])
+                self._send(200, json.dumps({"dispatched": len(new_pmts)}).encode("utf-8"), "application/json")
             else:
                 self._send(404, b"Not found", "text/plain")
 
