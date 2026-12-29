@@ -8,6 +8,8 @@ from __future__ import annotations
 import csv
 import io
 import json
+import threading
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List
@@ -51,7 +53,7 @@ def _load_company_payments(data_dir: Path, cid: str) -> List[Dict[str, str]]:
     return out
 
 
-def serve_app(data_dir: Path, host: str = "127.0.0.1", port: int = 8765) -> None:
+def serve_app(data_dir: Path, host: str = "127.0.0.1", port: int = 8765, open_browser: bool = False) -> None:
     data_dir = Path(data_dir)
     companies_list = _load_company_list(data_dir)
     session_dispatched: Dict[str, List[Dict[str, str]]] = {}
@@ -174,7 +176,10 @@ def serve_app(data_dir: Path, host: str = "127.0.0.1", port: int = 8765) -> None
                 self._send(404, b"Not found", "text/plain")
 
     server = ThreadingHTTPServer((host, port), Handler)
-    print(f"Clara BillPay Smart Bulk V3 running offline at http://{host}:{port}  (data: {data_dir})")
+    url = f"http://{host}:{port}"
+    print(f"Clara BillPay Smart Bulk V3 running offline at {url}  (data: {data_dir})")
+    if open_browser:
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

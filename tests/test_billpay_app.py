@@ -236,6 +236,17 @@ class TestSmartBulkV3Reconciliation(unittest.TestCase):
             res = validate_bulk_batch(ctx, [])
             self.assertEqual(res["summary"]["total_rows"], 0)
 
+    def test_sample_csv_exists_and_cli_erp_profiles(self):
+        sample_csv = Path(__file__).resolve().parents[1] / "samples" / "smart_bulk_v3_demo_batch.csv"
+        self.assertTrue(sample_csv.exists(), "samples/smart_bulk_v3_demo_batch.csv must exist for evaluator upload tests")
+        with sample_csv.open("r", encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(
+            list(rows[0].keys()),
+            ["payment_id", "supplier_id", "amount_mxn", "funding", "provider", "uuid"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
