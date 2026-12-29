@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clara · SPEI Payments</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23011131'/%3E%3Cpath fill='%23FFFFFF' fill-rule='evenodd' d='M12.638 18.072a.559.559 0 0 1-1.12 0 5.52 5.52 0 0 0-5.517-5.513.559.559 0 1 1 0-1.118 5.52 5.52 0 0 0 5.518-5.513.56.56 0 0 1 1.119 0 5.52 5.52 0 0 0 5.517 5.513H21.6C21.31 6.407 17.12 2.4 12.009 2.4 6.71 2.4 2.4 6.707 2.4 12c0 5.294 4.31 9.6 9.609 9.6 5.11 0 9.3-4.007 9.591-9.041h-3.445a5.52 5.52 0 0 0-5.517 5.513' clip-rule='evenodd'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/clara.css">
+</head>
+<body>
+  <!-- ===== STICKY 200px CLARA SIDEBAR ===== -->
+  <aside class="sidebar" id="sidebar">
+    <div>
+      <div class="sidebar-top">
+        <span class="ic ic-md" data-ic="clara_logo"></span>
+        <button class="collapse-btn" title="Collapse sidebar" onclick="document.getElementById('sidebar').classList.toggle('collapsed')">
+          <span class="ic" data-ic="collapse"></span>
+        </button>
+      </div>
+
+      <div class="nav-group" id="grp-account">
+        <div class="nav-section" onclick="toggleGroup('grp-account')">
+          <span class="nav-section-left"><span class="ic" data-ic="account"></span><span class="nav-label">Account</span></span>
+          <span class="ic ic-xs chev" data-ic="chevron"></span>
+        </div>
+        <div class="nav-sub-wrap">
+          <div class="nav-sub">Overview</div>
+          <div class="nav-sub">Transactions</div>
+          <div class="nav-sub">Tasks <span class="badge-lime">99+</span></div>
+        </div>
+      </div>
+
+      <div class="nav-group" id="grp-mgmt">
+        <div class="nav-section" onclick="toggleGroup('grp-mgmt')">
+          <span class="nav-section-left"><span class="ic" data-ic="management"></span><span class="nav-label">Management</span></span>
+          <span class="ic ic-xs chev" data-ic="chevron"></span>
+        </div>
+        <div class="nav-sub-wrap">
+          <div class="nav-sub">Cards</div>
+          <div class="nav-sub" id="nav-invoices" onclick="switchWorkspace('invoices')">Invoices (SAT)</div>
+        </div>
+      </div>
+
+      <div class="nav-group" id="grp-digital">
+        <div class="nav-section" onclick="toggleGroup('grp-digital')">
+          <span class="nav-section-left"><span class="ic" data-ic="digital"></span><span class="nav-label">Digital account</span></span>
+          <span class="ic ic-xs chev" data-ic="chevron"></span>
+        </div>
+        <div class="nav-sub-wrap"><div class="nav-sub">Account</div></div>
+      </div>
+
+      <div class="nav-group open" id="grp-payments">
+        <div class="nav-section" onclick="toggleGroup('grp-payments')">
+          <span class="nav-section-left"><span class="ic" data-ic="payments"></span><span class="nav-label">Payments</span></span>
+          <span class="ic ic-xs chev" data-ic="chevron"></span>
+        </div>
+        <div class="nav-sub-wrap">
+          <div class="nav-sub active" id="nav-spei" onclick="switchWorkspace('customer')">SPEI</div>
+          <div class="nav-sub">International</div>
+          <div class="nav-sub">Services</div>
+        </div>
+      </div>
+
+      <div class="nav-group" id="grp-acct">
+        <div class="nav-section" onclick="toggleGroup('grp-acct')">
+          <span class="nav-section-left"><span class="ic" data-ic="accounting"></span><span class="nav-label">Accounting</span></span>
+          <span class="ic ic-xs chev" data-ic="chevron"></span>
+        </div>
+        <div class="nav-sub-wrap"><div class="nav-sub">Movements</div></div>
+      </div>
+
+      <div class="nav-group" id="grp-ben">
+        <div class="nav-section" onclick="toggleGroup('grp-ben')">
+          <span class="nav-section-left"><span class="ic" data-ic="benefits"></span><span class="nav-label">Benefits</span></span>
+          <span class="ic ic-xs chev" data-ic="chevron"></span>
+        </div>
+        <div class="nav-sub-wrap"><div class="nav-sub">Partners</div></div>
+      </div>
+    </div>
+
+    <div class="sidebar-bottom">
+      <div class="nav-section" id="nav-internal" onclick="switchWorkspace('internal')">
+        <span class="nav-section-left"><span class="ic" data-ic="accounting"></span><span class="nav-label">Internal Ops (F)</span></span>
+        <span class="badge-lime">Ops</span>
+      </div>
+      <div class="nav-section">
+        <span class="nav-section-left"><span class="ic" data-ic="settings"></span><span class="nav-label">Settings</span></span>
+        <span class="ic ic-xs chev" data-ic="chevron"></span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===== MAIN SHELL ===== -->
+  <div class="main">
+    <header class="topbar">
+      <div class="company-picker">
+        <span class="ic" style="color:var(--colors-fg-low);" data-ic="building"></span>
+        <select id="company-select" onchange="loadCompany(this.value)"></select>
+      </div>
+      <div class="topbar-right">
+        <span class="topbar-link"><span class="ic ic-lg" data-ic="ai"></span><span class="ai-link">Financial Analyst</span></span>
+        <span class="topbar-link"><span class="ic" data-ic="globe"></span>English</span>
+        <span class="topbar-link"><span class="ic" data-ic="help"></span>Help</span>
+        <span class="topbar-link"><span class="ic" data-ic="profile"></span>My profile</span>
+      </div>
+    </header>
+
+    <div class="toast" id="toast"><span class="toast-dot"></span><span id="toast-msg"></span></div>
+
+    <!-- 1. SPEI PAYMENTS WORKSPACE -->
+    <main class="content" id="view-customer">
+      <div class="page-header">
+        <h1>SPEI Payments</h1>
+        <span class="pill pill-green" id="sat-pill">SAT connected</span>
+      </div>
+
+      <div class="tabs">
+        <div class="tab" id="tab-payments" onclick="switchSpeiTab('payments')">Payments</div>
+        <div class="tab active" id="tab-bulkv3" onclick="switchSpeiTab('bulkv3')">Smart Bulk V3 <span class="count-chip">New</span></div>
+        <div class="tab">Beneficiaries</div>
+        <div class="tab">Settings</div>
+      </div>
+
+      <div class="alert-banner hidden" id="sat-banner">
+        <span id="sat-banner-text"></span>
+        <button class="btn btn-secondary btn-sm" onclick="showToast('Opens Clara SAT e.firma / CIEC reconnection flow.')">Reconnect SAT</button>
+      </div>
+
+      <!-- TAB: SMART BULK V3 -->
+      <section id="panel-bulkv3">
+        <div class="kpi-strip">
+          <div><div class="kpi-item-label">Ready to auto-match</div><div class="kpi-item-val" id="kpi-ready">—</div></div>
+          <div><div class="kpi-item-label">Smart suggestions</div><div class="kpi-item-val" id="kpi-sugg">—</div></div>
+          <div><div class="kpi-item-label">Blocked duplicates</div><div class="kpi-item-val" id="kpi-blocked">—</div></div>
+          <div><div class="kpi-item-label">Projected auto-match rate</div><div class="kpi-item-val" id="kpi-rate">—</div></div>
+        </div>
+
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <button class="btn btn-ghost" onclick="openUploadModal()"><span class="ic" data-ic="plus"></span>New bulk batch</button>
+            <button class="btn btn-ghost" onclick="runProvaRetry()">Run Provider A T+1 Retry</button>
+          </div>
+          <div class="toolbar-right">
+            <button class="btn btn-secondary" onclick="exportErpCsv()"><span class="ic" data-ic="download"></span>Export for ERP</button>
+            <button class="btn btn-primary" id="btn-dispatch" onclick="openConfirmModal()"><span class="ic" data-ic="plus"></span>Confirm &amp; send</button>
+          </div>
+        </div>
+
+        <div class="subtabs">
+          <div class="subtab active" id="st-all" onclick="setSubFilter('all')">All rows <span class="count-chip" id="cnt-all">0</span></div>
+          <div class="subtab" id="st-review" onclick="setSubFilter('review')">Needs confirmation <span class="count-chip" id="cnt-review">0</span></div>
+          <div class="subtab" id="st-ready" onclick="setSubFilter('ready')">Auto-matched <span class="count-chip" id="cnt-ready">0</span></div>
+          <div class="subtab" id="st-blocked" onclick="setSubFilter('blocked')">Blocked <span class="count-chip" id="cnt-blocked">0</span></div>
+        </div>
+
+        <div class="table-bleed">
+          <table>
+            <thead>
+              <tr>
+                <th>Beneficiary</th>
+                <th style="text-align:right;padding-right:32px;">Amount</th>
+                <th>Method</th>
+                <th>Status</th>
+                <th>Type</th>
+                <th style="text-align:right;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="batch-tbody"></tbody>
+          </table>
+          <div class="table-footer">
+            <span id="batch-footer-count">0 payments</span>
+            <div class="footer-controls">
+              <span>Payments per page: 50</span><span>Page 1 of 1</span>
+              <button class="pg-btn" disabled><span class="ic ic-xs" data-ic="pg_first"></span></button>
+              <button class="pg-btn" disabled><span class="ic ic-xs" data-ic="pg_prev"></span></button>
+              <button class="pg-btn" disabled><span class="ic ic-xs" data-ic="pg_next"></span></button>
+              <button class="pg-btn" disabled><span class="ic ic-xs" data-ic="pg_last"></span></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: PAYMENTS HISTORY -->
+      <section id="panel-payments" class="hidden">
+        <div class="toolbar">
+          <div class="search-wrap">
+            <span class="ic" data-ic="search"></span>
+            <input class="search-input" type="text" id="hist-search" placeholder="Search payment or origin" oninput="renderHistory()">
+          </div>
+          <div class="toolbar-right">
+            <button class="btn btn-secondary" onclick="exportErpCsv()"><span class="ic" data-ic="download"></span>Download</button>
+            <button class="btn btn-primary" onclick="openUploadModal()"><span class="ic" data-ic="plus"></span>New bulk batch</button>
+          </div>
+        </div>
+        <div class="table-bleed">
+          <table>
+            <thead>
+              <tr>
+                <th>Payment ID</th>
+                <th style="text-align:right;padding-right:32px;">Amount</th>
+                <th>Payment Date</th>
+                <th>Origin</th>
+                <th>Method</th>
+                <th>Status</th>
+                <th style="text-align:right;"></th>
+              </tr>
+            </thead>
+            <tbody id="hist-tbody"></tbody>
+          </table>
+          <div class="table-footer">
+            <span id="hist-footer-count">0 payments</span>
+            <div class="footer-controls"><span>Payments per page: 50</span><span>Page 1 of 1</span></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 2. INVOICES (SAT) WORKSPACE -->
+    <main class="content hidden" id="view-invoices">
+      <div class="page-header"><h1>Invoices</h1><span class="pill pill-green" id="inv-sat-pill">SAT connected</span></div>
+      <div class="kpi-strip" id="inv-kpis"></div>
+      <div class="table-bleed">
+        <table>
+          <thead><tr><th>Supplier / Invoice ID</th><th>Due Date</th><th style="text-align:right;padding-right:32px;">Total</th><th>Status</th><th>Channel</th></tr></thead>
+          <tbody id="inv-tbody"></tbody>
+        </table>
+        <div class="table-footer"><span id="inv-footer-count">0 invoices</span><div class="footer-controls"><span>Invoices per page: 50</span><span>Page 1 of 1</span></div></div>
+      </div>
+    </main>
+
+    <!-- 3. INTERNAL OPS (OPTION F) WORKSPACE -->
+    <main class="content hidden" id="view-internal">
+      <div class="page-header"><h1>Retention &amp; Friction Triage</h1><span class="pill pill-purple">Clara Internal Only · Option F</span></div>
+      <div class="kpi-strip" id="ops-kpis"></div>
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <div class="search-wrap"><span class="ic" data-ic="search"></span><input class="search-input" type="text" id="ops-search" placeholder="Search company ID" oninput="opsPage=1; renderOpsTable()"></div>
+          <select id="ops-state" class="btn btn-ghost" onchange="opsPage=1; renderOpsTable()">
+            <option value="">All retention states</option>
+            <option value="ACTIVE">Active</option><option value="LAPSED">Lapsed (True churn)</option>
+            <option value="NOT_DUE">Not due (Seasonal)</option><option value="INSUFFICIENT_DATA">Insufficient data</option>
+            <option value="IMMATURE">Immature (&lt;6 mo)</option>
+          </select>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--colors-fg-med);cursor:pointer;">
+            <input type="checkbox" id="ops-hf" onchange="opsPage=1; renderOpsTable()"> High friction (&gt;15%)
+          </label>
+        </div>
+        <button class="btn btn-secondary" onclick="window.location='/api/review.csv'"><span class="ic" data-ic="download"></span>Download company_review.csv</button>
+      </div>
+      <div class="table-bleed">
+        <table>
+          <thead><tr><th>Company</th><th>Retention State</th><th style="text-align:right;padding-right:32px;">BillPay Share (Q2)</th><th style="text-align:right;padding-right:32px;">Not Auto-Matched (Q2)</th><th style="text-align:right;padding-right:32px;">Q2 Contribution (MXN)</th><th style="text-align:right;">Customer View</th></tr></thead>
+          <tbody id="ops-tbody"></tbody>
+        </table>
+        <div class="table-footer">
+          <span id="ops-footer-count">0 companies</span>
+          <div class="footer-controls">
+            <span>Rows per page: 25</span><span id="ops-page-label">Page 1 of 1</span>
+            <button class="pg-btn" id="ops-prev" onclick="opsPage--; renderOpsTable()"><span class="ic ic-xs" data-ic="pg_prev"></span></button>
+            <button class="pg-btn" id="ops-next" onclick="opsPage++; renderOpsTable()"><span class="ic ic-xs" data-ic="pg_next"></span></button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ===== FULL-VIEWPORT BACKDROP & SLIDE-OVER DRAWER ===== -->
+  <div class="backdrop" id="backdrop" onclick="closeAllOverlays()"></div>
+  <aside class="slide-drawer" id="slide-drawer">
+    <div id="drawer-body"></div>
+    <div id="drawer-footer" style="margin-top:20px;"></div>
+  </aside>
+
+  <!-- ===== CLARA 512px CENTERED MODAL: NEW SMART BULK V3 BATCH ===== -->
+  <div class="modal-wrap" id="modal-upload">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title">New Smart Bulk V3 Batch</h2>
+        <button class="icon-btn" onclick="closeAllOverlays()"><span class="ic" data-ic="close"></span></button>
+      </div>
+      <div style="font-size:14px;color:var(--colors-fg-low);">Upload a bulk SPEI CSV file. Smart Bulk V3 validates SAT UUIDs pre-flight, detects multi-invoice (1&rarr;N) &amp; partial payments, and blocks duplicates before dispatch.</div>
+      <div class="kv-row" style="border-bottom:1px solid var(--colors-border-base);">
+        <span class="kv-k">Active credit line</span>
+        <span class="kv-v" id="modal-credit-line" style="font-weight:600;">—</span>
+      </div>
+      <label class="drop-area">
+        <div style="color:var(--colors-clara-blue-500);font-weight:600;margin-bottom:4px;">Click to select Smart Bulk V3 CSV</div>
+        <div style="font-size:12.5px;color:var(--colors-fg-low);">Columns: payment_id, supplier_id, amount_mxn, funding, provider, uuid</div>
+        <input type="file" accept=".csv" style="display:none" onchange="handleCsvUpload(event)">
+      </label>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="downloadTemplate()"><span class="ic" data-ic="download"></span>Download V3 template</button>
+        <button class="btn btn-ghost" onclick="closeAllOverlays()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== CLARA 512px CENTERED MODAL: CONFIRM & DISPATCH ===== -->
+  <div class="modal-wrap" id="modal-confirm">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title">Confirm &amp; send batch</h2>
+        <button class="icon-btn" onclick="closeAllOverlays()"><span class="ic" data-ic="close"></span></button>
+      </div>
+      <div id="confirm-summary"></div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="closeAllOverlays()">Cancel</button>
+        <button class="btn btn-secondary" onclick="exportErpCsv()"><span class="ic" data-ic="download"></span>Export ERP CSV</button>
+        <button class="btn btn-primary" onclick="executeDispatch()">Send SPEI batch</button>
+      </div>
+    </div>
+  </div>
+
+<script src="/static/icons.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
