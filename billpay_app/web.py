@@ -97,7 +97,7 @@ def serve_app(data_dir: Path, host: str = "127.0.0.1", port: int = 8765, open_br
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
             qs = parse_qs(parsed.query)
-            if parsed.path == "/":
+            if parsed.path in ("/", "/internal"):
                 self._send(200, (STATIC_DIR / "index.html").read_bytes(), MIME[".html"])
             elif parsed.path.startswith("/static/"):
                 rel = parsed.path[len("/static/"):]

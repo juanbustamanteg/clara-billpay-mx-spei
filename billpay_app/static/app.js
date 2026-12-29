@@ -96,6 +96,9 @@ async function init() {
     currentCompany = comps[0].company_id;
     await loadCompany(currentCompany);
   }
+  if (window.location.pathname === "/internal") {
+    switchWorkspace("internal");
+  }
 }
 
 async function loadCompany(cid) {

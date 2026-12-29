@@ -60,6 +60,6 @@ Once `serve` is running at `http://127.0.0.1:8765` (defaults to **`CMP-10116 · 
 3. **Cost-Bounded Event-Driven Auto-Retry (`Auto-Retry Queue` tab):**
    - Inspect the **4-attempt capped event-driven policy** (zero blind polling) on `CMP-10116`'s real pending `PROV_A` payments.
    - Click **`Demo: Simulate T+1 Statement Arrival`** to watch real `PROV_A` payments recover automatically (`33.3% → 25.0%` Q2 friction) AND auto-sync straight into `Accounting → ERP Sync`.
-4. **Edge Cases & Isolated Internal Ops (`Option F`):**
+4. **Edge Cases & Strictly Isolated Internal Ops (`Option F`):**
    - Switch company to **`CMP-10016`** to trigger the red **`SAT disconnected (AUTH_EXPIRED)`** pill and reconnect banner.
-   - Click **`Internal Ops (F)`** at the bottom of the sidebar to inspect `company_review.csv` (all 5 Annex 1 columns) and filter `>15%` high-friction Mid-Market accounts.
+   - Note that the customer UI at `/` has **zero internal controls** (pure single-tenant BillPay). Clara's internal Annex 1 triage tool (`company_review.csv`) runs via CLI (`python3 -m billpay_app review ...`) or separately at **`http://127.0.0.1:8765/internal`**.
