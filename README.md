@@ -73,6 +73,8 @@ All supporting product, strategy, engineering, and design artifacts referenced i
 - `docs/03-PRD-Company-Review-Deterministic-Engine.docx` — Deterministic Annex 1 (`company_review.csv`) contract & pipeline spec
 - `docs/05-Engineering-Capacity-Allocation-72-Weeks-BillPay-MX.docx` — Line-item breakdown of all 72 engineering weeks (79% Backend/ERP Infra vs. 21% UI/QA)
 - `docs/01-Phase2-Strategy-Roadmap-and-Market-Fit-BillPay-MX.pdf` — 24-week dependency-locked Gantt, financial model vs. Option C, and CPO trade-off defense
+- `docs/fig_roadmap_24w_gantt.png` — High-resolution 24-week visual Gantt chart (renders inline on GitHub)
+- `docs/fig_smart_bulk_v3_e2e_swimlane.png` — High-resolution BPMN 4-Swimlane architecture diagram (renders inline on GitHub)
 - `docs/04-UI-UX-Design-Spec-Smart-Bulk-V3-Clara-BillPay.pdf` — Clara Design System tokens, component library, and 8 edge-case UI states
 - `docs/Smart-Bulk-V3-E2E-Walkthrough-BillPay-MX.pptx` — 10-slide Keynote-grade E2E visual walkthrough
 - `docs/03-Executive-Problem-Synthesis-and-Prototype-Decision-BillPay-MX.pdf` — Phase 1 forensic discovery synthesis & SQLite metrics
