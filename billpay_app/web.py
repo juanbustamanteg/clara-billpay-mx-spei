@@ -1,9 +1,11 @@
 """
-Clara-Native Local Web Application (Python 3.9+ stdlib http.server, 100% offline).
-Implements the exact Clara BillPay Design System tokens extracted from Clara's live platform:
-  - Sidebar #011131 (200px) with #A4EB71 lime accent & #2B3750 active item
-  - Canvas #F9FAFC, Card #FFFFFF, Border #DDE0E4, Primary CTA #0853B6
-  - Strict separation between Customer View (Smart Bulk V3) & Internal Ops (company_review.csv)
+Pixel-faithful Clara BillPay Local Web App (Python 3.9+ stdlib, 100% offline).
+Replicates Clara's live design system:
+  - 4-point Clara star SVG mark, line SVG icons, accordion sidebar (#011131, 200px)
+  - Clean white canvas (#FFFFFF), borderless Facturas-style 4-KPI strip
+  - Sentence-case Clara status pills (zero ALL_CAPS_SNAKE_CASE in customer UI)
+  - Full-width table + smooth slide-over detail drawer (220ms cubic-bezier)
+  - Working Payments tab (real historical SPEI payments) + Smart Bulk V3 tab + isolated Internal Ops (Option F)
 """
 from __future__ import annotations
 
@@ -24,7 +26,7 @@ from .reconciliation import (
 )
 from .review import compute_company_review
 
-CLARA_HTML = """<!DOCTYPE html>
+CLARA_HTML = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -34,7 +36,7 @@ CLARA_HTML = """<!DOCTYPE html>
   :root {
     --nav-bg: #011131; --nav-hover: #19253E; --nav-active: #2B3750;
     --nav-accent: #A4EB71; --nav-fg-low: #8A919E;
-    --bg-base: #F9FAFC; --bg-surface: #FFFFFF; --bg-highlight: #F3F5F8;
+    --bg-base: #FFFFFF; --bg-subtle: #F9FAFC; --bg-highlight: #F3F5F8;
     --border-base: #DDE0E4; --border-ctrl: #B9BCC1;
     --blue-500: #0853B6; --blue-600: #00449D; --ai-purple: #5353FA;
     --fg-high: #13171C; --fg-med: #3E4349; --fg-low: #71757A;
@@ -43,69 +45,133 @@ CLARA_HTML = """<!DOCTYPE html>
     --purple-bg: #EBE0FF; --purple-fg: #4E2F89;
     --amber-bg: #FFF5D0; --amber-fg: #6B3B00;
     --red-bg: #FFDBDB; --red-fg: #890619;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
     background: var(--bg-base); color: var(--fg-high);
     display: flex; min-height: 100vh; font-size: 14px; line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
   }
-  /* C1: Clara Left Sidebar (#011131, 200px) */
+
+  /* ===== CLARA LEFT SIDEBAR (#011131, 200px) ===== */
   .sidebar {
-    width: 210px; min-width: 210px; background: var(--nav-bg); color: #FFFFFF;
-    display: flex; flex-direction: column; justify-content: space-between; padding: 16px 10px;
+    width: 204px; min-width: 204px; background: var(--nav-bg); color: #FFFFFF;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 14px 0 12px; user-select: none;
   }
-  .brand { display: flex; align-items: center; gap: 8px; padding: 4px 10px 18px; font-size: 18px; font-weight: 700; }
-  .brand-dot { width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; display: inline-block; }
-  .nav-group { font-size: 11px; color: var(--nav-fg-low); text-transform: uppercase; letter-spacing: 0.06em; padding: 12px 10px 4px; font-weight: 600; }
-  .nav-item {
+  .sidebar-top { display: flex; align-items: center; justify-content: space-between; padding: 2px 16px 18px; }
+  .clara-star { width: 22px; height: 22px; color: #FFFFFF; }
+  .collapse-ic { color: #8A919E; width: 16px; height: 16px; }
+  .nav-section {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 8px 10px; border-radius: 6px; color: #CBD5E1; cursor: pointer; font-size: 13px; margin-bottom: 2px;
+    padding: 9px 16px; color: #E2E8F0; font-size: 13.5px; font-weight: 500;
+    cursor: pointer; transition: background 150ms ease, color 150ms ease;
   }
-  .nav-item:hover { background: var(--nav-hover); color: #FFFFFF; }
-  .nav-item.active {
-    background: var(--nav-active); color: #FFFFFF; font-weight: 600;
-    border-left: 3.5px solid var(--nav-accent); padding-left: 7px;
+  .nav-section:hover { background: var(--nav-hover); color: #FFFFFF; }
+  .nav-section-left { display: flex; align-items: center; gap: 10px; }
+  .nav-ic { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.7; opacity: 0.85; }
+  .chev { width: 13px; height: 13px; stroke: #8A919E; fill: none; stroke-width: 1.8; transition: transform 180ms var(--ease); }
+  .nav-sub {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 16px 8px 42px; font-size: 13px; color: #CBD5E1;
+    cursor: pointer; transition: background 150ms ease, color 150ms ease; position: relative;
+  }
+  .nav-sub:hover { background: var(--nav-hover); color: #FFFFFF; }
+  .nav-sub.active { background: var(--nav-active); color: #FFFFFF; font-weight: 600; }
+  .nav-sub.active::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--nav-accent);
   }
   .badge-lime { background: var(--nav-accent); color: var(--nav-bg); font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
-  .mode-switch {
-    background: var(--nav-hover); border: 1px solid #2B3750; color: var(--nav-accent);
-    padding: 9px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
-    cursor: pointer; width: 100%; text-align: center; margin-top: 12px;
-  }
-  .mode-switch:hover { background: var(--nav-active); }
+  .sidebar-bottom { border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px; }
 
-  /* Main Area */
-  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-  /* C2: Top Header Bar */
+  /* ===== MAIN SHELL & TOPBAR ===== */
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; background: #FFFFFF; }
   .topbar {
-    height: 54px; background: var(--bg-surface); border-bottom: 1px solid var(--border-base);
-    display: flex; align-items: center; justify-content: space-between; padding: 0 28px;
+    height: 54px; background: #FFFFFF; border-bottom: 1px solid var(--border-base);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 32px;
   }
-  .tenant-select {
-    display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--fg-high);
+  .company-picker {
+    display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 8px;
+    transition: background 150ms ease;
   }
-  .tenant-select select {
-    border: 1px solid var(--border-ctrl); border-radius: 8px; padding: 6px 10px;
-    font-size: 13px; font-weight: 600; color: var(--fg-high); background: #FFFFFF;
+  .company-picker:hover { background: var(--bg-highlight); }
+  .company-picker select {
+    border: none; background: transparent; font-family: inherit; font-size: 14px; font-weight: 500;
+    color: var(--fg-high); cursor: pointer; outline: none; padding-right: 4px;
   }
-  .topbar-right { display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--fg-med); }
-  .ai-link { color: var(--ai-purple); font-weight: 600; }
+  .topbar-right { display: flex; align-items: center; gap: 22px; font-size: 13.5px; color: var(--fg-med); }
+  .topbar-link { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; transition: opacity 150ms ease; }
+  .topbar-link:hover { opacity: 0.75; }
+  .ai-link { color: var(--ai-purple); font-weight: 500; }
 
-  .content { padding: 22px 28px 36px; max-width: 1360px; width: 100%; }
-  .title-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-  h1 { font-size: 26px; font-weight: 700; color: var(--fg-high); }
+  /* ===== CONTENT AREA ===== */
+  .content {
+    padding: 26px 36px 48px; max-width: 1320px; width: 100%;
+    animation: fadeIn 200ms var(--ease);
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  .page-header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  h1 { font-size: 28px; font-weight: 600; color: var(--fg-high); letter-spacing: -0.02em; }
 
-  /* Tabs */
-  .tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--border-base); margin-bottom: 16px; }
+  /* Level-1 Underline Tabs */
+  .tabs { display: flex; gap: 26px; border-bottom: 1px solid var(--border-base); margin-bottom: 22px; }
   .tab {
-    padding: 8px 2px; font-size: 15px; font-weight: 500; color: var(--fg-low);
-    border-bottom: 2.5px solid transparent; cursor: pointer; display: flex; align-items: center; gap: 6px;
+    padding: 10px 2px; font-size: 15px; font-weight: 500; color: var(--fg-low);
+    border-bottom: 2.5px solid transparent; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    transition: color 160ms ease, border-color 180ms var(--ease);
   }
+  .tab:hover { color: var(--fg-high); }
   .tab.active { color: var(--blue-500); border-bottom-color: var(--blue-500); font-weight: 600; }
 
-  /* Pills */
-  .pill { display: inline-block; padding: 2px 9px; border-radius: 16px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  /* Level-2 Sub-tabs (Clara style) */
+  .subtabs { display: flex; gap: 20px; margin-bottom: 14px; border-bottom: 1px solid var(--bg-highlight); }
+  .subtab {
+    padding: 7px 2px 9px; font-size: 13.5px; font-weight: 500; color: var(--fg-low);
+    border-bottom: 2px solid transparent; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    transition: color 150ms ease, border-color 180ms var(--ease);
+  }
+  .subtab:hover { color: var(--fg-high); }
+  .subtab.active { color: var(--blue-500); border-bottom-color: var(--blue-500); }
+  .count-chip {
+    background: var(--cyan-bg); color: var(--cyan-fg); font-size: 11.5px; font-weight: 600;
+    padding: 1px 6px; border-radius: 10px; transition: transform 180ms var(--ease);
+  }
+
+  /* Borderless Clara Facturas-Style KPI Strip */
+  .kpi-strip { display: flex; gap: 44px; flex-wrap: wrap; margin-bottom: 22px; padding-bottom: 4px; }
+  .kpi-item-label { font-size: 12.5px; color: var(--fg-low); margin-bottom: 3px; }
+  .kpi-item-val { font-size: 21px; font-weight: 600; color: var(--fg-high); letter-spacing: -0.01em; transition: color 200ms ease; }
+
+  /* Toolbar */
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  .toolbar-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .toolbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .search-input {
+    height: 40px; border: 1px solid var(--border-ctrl); border-radius: 8px; padding: 0 12px 0 34px;
+    font-size: 14px; color: var(--fg-high); width: 250px; outline: none;
+    background: #FFFFFF url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%2371757A' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.3-4.3'/%3E%3C/svg%3E") no-repeat 11px center;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+  .search-input:focus { border-color: var(--blue-500); box-shadow: 0 0 0 3px rgba(8,83,182,0.12); }
+
+  .btn {
+    height: 40px; border-radius: 8px; padding: 0 15px; font-family: inherit; font-size: 14px; font-weight: 500;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 7px; border: 1px solid transparent;
+    transition: background 150ms ease, border-color 150ms ease, transform 100ms ease, box-shadow 150ms ease;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--blue-500); color: #FFFFFF; }
+  .btn-primary:hover { background: var(--blue-600); }
+  .btn-secondary { background: #FFFFFF; color: var(--blue-500); border-color: var(--blue-500); }
+  .btn-secondary:hover { background: #F0F6FF; }
+  .btn-ghost { background: #FFFFFF; color: var(--fg-med); border-color: var(--border-ctrl); }
+  .btn-ghost:hover { background: var(--bg-highlight); }
+  .btn-sm { height: 30px; padding: 0 11px; font-size: 12.5px; border-radius: 6px; }
+
+  /* Pills (Exact Clara Soft Pastels) */
+  .pill { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 16px; font-size: 12.5px; font-weight: 500; white-space: nowrap; transition: all 180ms ease; }
   .pill-green { background: var(--green-bg); color: var(--green-fg); }
   .pill-cyan { background: var(--cyan-bg); color: var(--cyan-fg); }
   .pill-purple { background: var(--purple-bg); color: var(--purple-fg); }
@@ -113,264 +179,348 @@ CLARA_HTML = """<!DOCTYPE html>
   .pill-red { background: var(--red-bg); color: var(--red-fg); }
   .pill-neutral { background: var(--bg-highlight); color: var(--fg-med); }
 
-  /* C3: SAT Disconnect Banner */
+  /* Alert Banner & Toast */
   .alert-banner {
-    background: var(--red-bg); border: 1px solid #F5A3AE; color: var(--red-fg);
-    padding: 11px 16px; border-radius: 10px; margin-bottom: 14px;
-    display: flex; align-items: center; justify-content: space-between; font-size: 13px;
+    background: var(--red-bg); color: var(--red-fg); padding: 11px 16px; border-radius: 8px;
+    margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; font-size: 13.5px;
+    animation: slideDown 220ms var(--ease);
   }
   .toast {
-    background: var(--green-bg); border: 1px solid #86D986; color: var(--green-fg);
-    padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 13px; font-weight: 500; display: none;
+    position: fixed; top: 68px; right: 32px; z-index: 90;
+    background: #011131; color: #FFFFFF; padding: 12px 18px; border-radius: 10px;
+    box-shadow: 0 10px 24px rgba(1,17,49,0.22); font-size: 13.5px; max-width: 460px;
+    opacity: 0; transform: translateY(-10px); pointer-events: none;
+    transition: opacity 220ms var(--ease), transform 220ms var(--ease);
+    display: flex; align-items: center; gap: 10px;
   }
+  .toast.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+  .toast-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--nav-accent); flex-shrink: 0; }
+  @keyframes slideDown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
 
-  /* Toolbar & Buttons */
-  .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
-  .dropzone {
-    border: 1.5px dashed var(--blue-500); background: #FFFFFF; color: var(--blue-500);
-    padding: 8px 14px; border-radius: 8px; font-weight: 600; font-size: 13px;
-    display: inline-flex; align-items: center; gap: 10px; cursor: pointer;
-  }
-  .btn-group { display: flex; flex-wrap: wrap; gap: 8px; }
-  .btn {
-    border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid transparent;
-  }
-  .btn-primary { background: var(--blue-500); color: #FFFFFF; }
-  .btn-primary:hover { background: var(--blue-600); }
-  .btn-secondary { background: #FFFFFF; color: var(--blue-500); border-color: var(--blue-500); }
-  .btn-secondary:hover { background: #EFF6FF; }
-  .btn-neutral { background: #FFFFFF; color: var(--fg-med); border-color: var(--border-ctrl); }
-  .btn-neutral:hover { background: var(--bg-highlight); }
-  .btn-sm { padding: 4px 10px; font-size: 12px; }
-
-  /* C5: 4-Card KPI Strip */
-  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
-  .kpi-card {
-    background: var(--bg-surface); border: 1px solid var(--border-base); border-radius: 10px; padding: 12px 16px;
-  }
-  .kpi-label { font-size: 12px; color: var(--fg-low); margin-bottom: 4px; }
-  .kpi-value { font-size: 20px; font-weight: 700; color: var(--fg-high); }
-
-  /* Split Workbench: Table + Drawer */
-  .workbench { display: grid; grid-template-columns: 1fr 370px; gap: 14px; align-items: start; }
-  .panel { background: var(--bg-surface); border: 1px solid var(--border-base); border-radius: 10px; overflow: hidden; }
+  /* Full-Width Clean Clara Table */
   table { width: 100%; border-collapse: collapse; }
   th {
-    background: var(--bg-base); color: var(--fg-high); font-size: 11px; font-weight: 700;
-    text-transform: uppercase; letter-spacing: 0.04em; text-align: left; padding: 10px 12px;
-    border-bottom: 1px solid var(--border-base);
+    font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+    color: var(--fg-high); text-align: left; padding: 12px 14px;
+    border-bottom: 1px solid var(--border-base); background: #FFFFFF;
   }
-  td { padding: 11px 12px; border-bottom: 1px solid var(--bg-highlight); vertical-align: middle; font-size: 13px; }
-  tr.row-clickable { cursor: pointer; }
-  tr.row-clickable:hover { background: #F8FAFC; }
-  tr.row-selected { background: #EFF6FF !important; }
-  .mono { font-family: SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11.5px; color: var(--fg-low); }
+  td {
+    padding: 14px 14px; border-bottom: 1px solid var(--bg-highlight);
+    vertical-align: middle; font-size: 14px; color: var(--fg-med);
+    transition: background 140ms ease;
+  }
+  tr.row-click { cursor: pointer; }
+  tr.row-click:hover td { background: var(--bg-subtle); }
+  tr.row-flash td { background: #ECFDF5 !important; }
+  .cell-primary { color: var(--fg-high); font-weight: 500; }
+  .cell-sub { font-size: 12px; color: var(--fg-low); margin-top: 2px; }
+  .amount { text-align: right; font-variant-numeric: tabular-nums; color: var(--fg-high); font-weight: 500; }
 
-  /* C7: Drawer */
-  .drawer { background: var(--bg-surface); border: 1.5px solid var(--blue-500); border-radius: 10px; padding: 16px; }
-  .drawer h3 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
-  .drawer-sub { font-size: 12px; color: var(--fg-low); margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-base); }
-  .alloc-card { background: var(--bg-base); border: 1px solid var(--border-base); border-radius: 8px; padding: 9px 11px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
-  .sum-box { background: var(--green-bg); color: var(--green-fg); padding: 9px 12px; border-radius: 8px; font-weight: 700; font-size: 12.5px; margin: 10px 0; }
-
+  /* Slide-Over Detail Drawer (Smooth 220ms Transition) */
+  .drawer-backdrop {
+    position: fixed; inset: 0; background: rgba(1, 17, 49, 0.28); z-index: 60;
+    opacity: 0; pointer-events: none; transition: opacity 220ms var(--ease);
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .slide-drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: 440px; max-width: 92vw;
+    background: #FFFFFF; z-index: 70; padding: 26px 28px; overflow-y: auto;
+    box-shadow: -8px 0 32px rgba(1, 17, 49, 0.14);
+    transform: translateX(100%); transition: transform 240ms var(--ease);
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .slide-drawer.open { transform: translateX(0); }
+  .drawer-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
+  .drawer-close {
+    width: 32px; height: 32px; border-radius: 8px; border: none; background: transparent;
+    color: var(--fg-low); font-size: 20px; cursor: pointer; transition: background 140ms ease;
+  }
+  .drawer-close:hover { background: var(--bg-highlight); color: var(--fg-high); }
+  .drawer-amt { font-size: 28px; font-weight: 600; color: var(--fg-high); margin: 10px 0 4px; letter-spacing: -0.02em; }
+  .kv-row { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--bg-highlight); font-size: 13.5px; }
+  .kv-k { color: var(--fg-low); }
+  .kv-v { color: var(--fg-high); font-weight: 500; text-align: right; }
+  .alloc-card {
+    background: var(--bg-subtle); border: 1px solid var(--border-base); border-radius: 10px;
+    padding: 11px 14px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .sum-banner {
+    background: var(--green-bg); color: var(--green-fg); border-radius: 8px;
+    padding: 10px 14px; font-size: 13px; font-weight: 600; margin: 12px 0;
+  }
   .hidden { display: none !important; }
-  .filter-bar { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
-  .filter-bar input, .filter-bar select {
-    border: 1px solid var(--border-ctrl); border-radius: 8px; padding: 7px 10px; font-size: 13px; background: #FFFFFF;
-  }
 </style>
 </head>
 <body>
+  <!-- ===== C1: CLARA LEFT SIDEBAR ===== -->
   <aside class="sidebar">
     <div>
-      <div class="brand"><span class="brand-dot"></span> Clara</div>
-      <div class="nav-group">Account</div>
-      <div class="nav-item">Overview</div>
-      <div class="nav-item">Transactions</div>
-      <div class="nav-item">Tasks <span class="badge-lime">99+</span></div>
-      <div class="nav-group">Management</div>
-      <div class="nav-item">Cards</div>
-      <div class="nav-item">Invoices (SAT)</div>
-      <div class="nav-group">Payments</div>
-      <div class="nav-item active" id="nav-customer" onclick="switchMode('customer')">SPEI (BillPay)</div>
-      <div class="nav-item">International</div>
-      <div class="nav-group">Accounting</div>
-      <div class="nav-item">ERP Sync</div>
+      <div class="sidebar-top">
+        <!-- Clara 4-point star SVG -->
+        <svg class="clara-star" viewBox="0 0 28 28" fill="currentColor">
+          <path d="M14 2C14.7 9.5 18.5 13.3 26 14C18.5 14.7 14.7 18.5 14 26C13.3 18.5 9.5 14.7 2 14C9.5 13.3 13.3 9.5 14 2Z"/>
+        </svg>
+        <svg class="collapse-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M11 17l-5-5 5-5M18 17V7"/></svg>
+      </div>
+
+      <div class="nav-section"><span class="nav-section-left"><svg class="nav-ic" viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4 7 4v14"/></svg>Account</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
+      <div class="nav-section"><span class="nav-section-left"><svg class="nav-ic" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>Management</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
+      <div class="nav-section"><span class="nav-section-left"><svg class="nav-ic" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>Digital account</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
+
+      <div class="nav-section" style="color:#FFFFFF;"><span class="nav-section-left"><svg class="nav-ic" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></svg>Payments</span><svg class="chev" style="transform:rotate(180deg);" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
+      <div class="nav-sub active" id="nav-spei" onclick="switchWorkspace('customer')">SPEI</div>
+      <div class="nav-sub">International</div>
+      <div class="nav-sub">Services</div>
+
+      <div class="nav-section"><span class="nav-section-left"><svg class="nav-ic" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Accounting</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
+      <div class="nav-section"><span class="nav-section-left"><svg class="nav-ic" viewBox="0 0 24 24"><path d="M12 2l3 7h7l-5.5 4.2L18.5 21 12 16.8 5.5 21l2-7.8L2 9h7z"/></svg>Benefits</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
     </div>
-    <div>
-      <button class="mode-switch" id="btn-mode" onclick="toggleMode()">Switch: Internal Ops (F)</button>
-      <div class="nav-item" style="margin-top:8px; color:#8A919E;">Settings</div>
+
+    <div class="sidebar-bottom">
+      <div class="nav-section" id="nav-internal" onclick="switchWorkspace('internal')">
+        <span class="nav-section-left"><svg class="nav-ic" viewBox="0 0 24 24"><path d="M12 20V10M18 20V4M6 20v-4"/></svg>Internal Ops (F)</span>
+        <span class="badge-lime">Ops</span>
+      </div>
+      <div class="nav-section"><span class="nav-section-left"><svg class="nav-ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33"/></svg>Settings</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
     </div>
   </aside>
 
+  <!-- ===== MAIN AREA ===== -->
   <div class="main">
     <header class="topbar">
-      <div class="tenant-select">
-        <span id="tenant-label">Company:</span>
+      <div class="company-picker">
+        <svg class="nav-ic" style="color:#71757A;" viewBox="0 0 24 24"><path d="M3 21h18M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/></svg>
         <select id="company-select" onchange="loadCompany(this.value)"></select>
       </div>
       <div class="topbar-right">
-        <span class="ai-link">Financial Analyst</span>
-        <span>English</span>
-        <span>Help</span>
-        <span>Profile</span>
+        <span class="topbar-link ai-link"><svg class="nav-ic" style="color:#5353FA;" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Financial Analyst</span>
+        <span class="topbar-link"><svg class="nav-ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10"/></svg>English</span>
+        <span class="topbar-link"><svg class="nav-ic" viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/></svg>Help</span>
+        <span class="topbar-link"><svg class="nav-ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>My profile</span>
       </div>
     </header>
 
-    <!-- ================= CUSTOMER MODE: SMART BULK V3 ================= -->
+    <!-- Toast Notification -->
+    <div class="toast" id="toast"><span class="toast-dot"></span><span id="toast-msg"></span></div>
+
+    <!-- ================= CUSTOMER WORKSPACE: SPEI PAYMENTS ================= -->
     <main class="content" id="view-customer">
-      <div class="title-row">
+      <div class="page-header">
         <h1>SPEI Payments</h1>
         <span class="pill pill-green" id="sat-pill">SAT connected</span>
       </div>
 
       <div class="tabs">
-        <div class="tab">Payments</div>
-        <div class="tab active">Smart Bulk V3 <span class="pill pill-cyan" style="font-size:10px;padding:1px 6px;">NEW</span></div>
+        <div class="tab" id="tab-payments" onclick="switchSpeiTab('payments')">Payments</div>
+        <div class="tab active" id="tab-bulkv3" onclick="switchSpeiTab('bulkv3')">Smart Bulk V3 <span class="count-chip">New</span></div>
         <div class="tab">Beneficiaries</div>
         <div class="tab">Settings</div>
       </div>
 
       <div class="alert-banner hidden" id="sat-banner">
-        <div id="sat-banner-text"></div>
-        <button class="btn btn-secondary btn-sm" onclick="alert('In production, opens CIEC / e.firma reconnection wizard.')">Reconnect e.firma / CIEC</button>
-      </div>
-      <div class="toast" id="toast-box"></div>
-
-      <div class="toolbar">
-        <div style="display:flex; gap:8px; align-items:center;">
-          <label class="dropzone">
-            + Upload Smart Bulk V3 CSV
-            <input type="file" id="csv-file" accept=".csv" style="display:none" onchange="handleCsvUpload(event)">
-          </label>
-          <button class="btn btn-neutral" onclick="loadDemoBatch()">Load Live Sample Batch</button>
-        </div>
-        <div class="btn-group">
-          <button class="btn btn-neutral" onclick="runProvaRetry()">Run PROV_A T+1 Retry</button>
-          <button class="btn btn-secondary" onclick="exportErpCsv()">Export Desktop ERP CSV</button>
-          <button class="btn btn-primary" id="btn-dispatch" onclick="dispatchBatch()">Confirm &amp; Dispatch Batch</button>
-        </div>
+        <span id="sat-banner-text"></span>
+        <button class="btn btn-secondary btn-sm" onclick="showToast('In production, opens Clara SAT e.firma / CIEC reconnection flow.')">Reconnect SAT</button>
       </div>
 
-      <div class="kpi-grid">
-        <div class="kpi-card"><div class="kpi-label">Ready Auto-Link (UUID valid)</div><div class="kpi-value" style="color:var(--green-fg)" id="kpi-ready">—</div></div>
-        <div class="kpi-card"><div class="kpi-label">Smart Suggestions (1-Click)</div><div class="kpi-value" style="color:var(--blue-500)" id="kpi-sugg">—</div></div>
-        <div class="kpi-card"><div class="kpi-label">Blocked Duplicates / Settled</div><div class="kpi-value" style="color:var(--red-fg)" id="kpi-blocked">—</div></div>
-        <div class="kpi-card"><div class="kpi-label">Projected Auto-Match Rate</div><div class="kpi-value" id="kpi-rate">—</div></div>
-      </div>
-
-      <div class="workbench">
-        <div class="panel">
-          <table>
-            <thead>
-              <tr>
-                <th>Beneficiary / Supplier</th>
-                <th>Amount (MXN)</th>
-                <th>Method / Rail</th>
-                <th>Pre-Flight Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody id="batch-tbody"></tbody>
-          </table>
+      <!-- TAB: SMART BULK V3 -->
+      <section id="panel-bulkv3">
+        <div class="kpi-strip">
+          <div><div class="kpi-item-label">Ready to auto-match</div><div class="kpi-item-val" id="kpi-ready">—</div></div>
+          <div><div class="kpi-item-label">Smart suggestions</div><div class="kpi-item-val" style="color:var(--blue-500)" id="kpi-sugg">—</div></div>
+          <div><div class="kpi-item-label">Blocked duplicates</div><div class="kpi-item-val" style="color:var(--red-fg)" id="kpi-blocked">—</div></div>
+          <div><div class="kpi-item-label">Projected auto-match rate</div><div class="kpi-item-val" style="color:var(--green-fg)" id="kpi-rate">—</div></div>
         </div>
-        <div class="drawer" id="detail-drawer">
-          <h3>Select a payment row</h3>
-          <div class="drawer-sub">Click any row to inspect deterministic SAT invoice allocations, 1-&gt;N subset-sum breakdown, or duplicate block evidence.</div>
-        </div>
-      </div>
-    </main>
 
-    <!-- ================= INTERNAL OPS MODE: OPTION F (company_review.csv) ================= -->
-    <main class="content hidden" id="view-internal">
-      <div class="title-row">
-        <h1>Internal Ops · Retention &amp; Friction Triage (Option F)</h1>
-        <span class="pill pill-purple">Clara Internal Only · Isolated from Customers</span>
-      </div>
-      <div class="kpi-grid" id="ops-kpis"></div>
-      <div class="filter-bar">
-        <input type="text" id="ops-search" placeholder="Search company_id..." oninput="renderOpsTable()">
-        <select id="ops-state" onchange="renderOpsTable()">
-          <option value="">All retention_state</option>
-          <option value="ACTIVE">ACTIVE</option>
-          <option value="LAPSED">LAPSED</option>
-          <option value="NOT_DUE">NOT_DUE</option>
-          <option value="INSUFFICIENT_DATA">INSUFFICIENT_DATA</option>
-          <option value="IMMATURE">IMMATURE</option>
-        </select>
-        <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;">
-          <input type="checkbox" id="ops-high-friction" onchange="renderOpsTable()"> Only High Friction (&gt;15%)
-        </label>
-        <button class="btn btn-secondary btn-sm" onclick="window.location='/api/review.csv'">Download company_review.csv</button>
-      </div>
-      <div class="panel">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <label class="btn btn-ghost" style="cursor:pointer;">
+              <svg class="nav-ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+              Upload bulk CSV
+              <input type="file" accept=".csv" style="display:none" onchange="handleCsvUpload(event)">
+            </label>
+            <button class="btn btn-ghost" onclick="runProvaRetry()">Run Provider A T+1 Retry</button>
+          </div>
+          <div class="toolbar-right">
+            <button class="btn btn-secondary" onclick="exportErpCsv()">
+              <svg class="nav-ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+              Export for ERP
+            </button>
+            <button class="btn btn-primary" id="btn-dispatch" onclick="dispatchBatch()">
+              <svg class="nav-ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+              Confirm &amp; send batch
+            </button>
+          </div>
+        </div>
+
+        <div class="subtabs">
+          <div class="subtab active" id="st-all" onclick="setSubFilter('all')">All rows <span class="count-chip" id="cnt-all">0</span></div>
+          <div class="subtab" id="st-review" onclick="setSubFilter('review')">Needs confirmation <span class="count-chip" id="cnt-review">0</span></div>
+          <div class="subtab" id="st-ready" onclick="setSubFilter('ready')">Auto-matched <span class="count-chip" id="cnt-ready">0</span></div>
+          <div class="subtab" id="st-blocked" onclick="setSubFilter('blocked')">Blocked <span class="count-chip" id="cnt-blocked">0</span></div>
+        </div>
+
         <table>
           <thead>
             <tr>
-              <th>company_id</th>
-              <th>retention_state</th>
-              <th>billpay_share_3m</th>
-              <th>not_auto_matched_share_3m</th>
-              <th>contribution_3m_mxn</th>
-              <th>Demo Action</th>
+              <th>Beneficiary</th>
+              <th style="text-align:right;">Amount</th>
+              <th>Method</th>
+              <th>Reconciliation Status</th>
+              <th style="text-align:right;">Action</th>
             </tr>
           </thead>
-          <tbody id="ops-tbody"></tbody>
+          <tbody id="batch-tbody"></tbody>
         </table>
+      </section>
+
+      <!-- TAB: PAYMENTS HISTORY (REAL HISTORICAL SPEI PAYMENTS) -->
+      <section id="panel-payments" class="hidden">
+        <div class="toolbar">
+          <input class="search-input" type="text" id="hist-search" placeholder="Search payment or origin..." oninput="renderHistory()">
+          <button class="btn btn-primary" onclick="switchSpeiTab('bulkv3')">+ New Smart Bulk V3 batch</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Payment ID</th>
+              <th style="text-align:right;">Amount</th>
+              <th>Date</th>
+              <th>Origin</th>
+              <th>Method</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="hist-tbody"></tbody>
+        </table>
+      </section>
+    </main>
+
+    <!-- ================= INTERNAL OPS WORKSPACE: OPTION F ================= -->
+    <main class="content hidden" id="view-internal">
+      <div class="page-header">
+        <h1>Retention &amp; Friction Triage</h1>
+        <span class="pill pill-purple">Clara Internal Only · Option F</span>
       </div>
+      <div class="kpi-strip" id="ops-kpis"></div>
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <input class="search-input" type="text" id="ops-search" placeholder="Search company ID..." oninput="renderOpsTable()">
+          <select id="ops-state" class="btn btn-ghost" onchange="renderOpsTable()">
+            <option value="">All retention states</option>
+            <option value="ACTIVE">Active</option>
+            <option value="LAPSED">Lapsed (True churn)</option>
+            <option value="NOT_DUE">Not due (Seasonal)</option>
+            <option value="INSUFFICIENT_DATA">Insufficient data</option>
+            <option value="IMMATURE">Immature (&lt;6 mo)</option>
+          </select>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:var(--fg-med);cursor:pointer;">
+            <input type="checkbox" id="ops-hf" onchange="renderOpsTable()"> High friction (&gt;15%)
+          </label>
+        </div>
+        <button class="btn btn-secondary" onclick="window.location='/api/review.csv'">Download company_review.csv</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Company</th>
+            <th>Retention State</th>
+            <th style="text-align:right;">BillPay Share (Q2)</th>
+            <th style="text-align:right;">Not Auto-Matched (Q2)</th>
+            <th style="text-align:right;">Q2 Contribution (MXN)</th>
+            <th style="text-align:right;">Customer View</th>
+          </tr>
+        </thead>
+        <tbody id="ops-tbody"></tbody>
+      </table>
     </main>
   </div>
 
+  <!-- ===== SMOOTH SLIDE-OVER DETAIL DRAWER ===== -->
+  <div class="drawer-backdrop" id="drawer-bg" onclick="closeDrawer()"></div>
+  <aside class="slide-drawer" id="slide-drawer">
+    <div id="drawer-body"></div>
+    <div id="drawer-footer" style="margin-top:20px;"></div>
+  </aside>
+
 <script>
-let currentMode = 'customer';
+let workspace = 'customer';
+let speiTab = 'bulkv3';
+let subFilter = 'all';
 let currentCompany = '';
 let currentBatch = null;
-let selectedRowIdx = 0;
+let histPayments = [];
 let opsRows = [];
+let toastTimer = null;
 
-const PILL_MAP = {
-  READY_AUTO_LINK: ['pill-green', 'READY_AUTO_LINK'],
-  SUGGESTED_1_TO_1: ['pill-cyan', 'SUGGESTED_1_TO_1'],
-  SUGGESTED_MULTI_INVOICE: ['pill-cyan', 'MULTI_INVOICE (1->N)'],
-  SUGGESTED_PARTIAL: ['pill-purple', 'SUGGESTED_PARTIAL'],
-  ROUNDING_TOLERANCE: ['pill-amber', 'ROUNDING_TOLERANCE'],
-  DUPLICATE_OR_SETTLED_UUID: ['pill-red', 'BLOCKED · DUPLICATE'],
-  NEEDS_MANUAL_REVIEW: ['pill-neutral', 'MANUAL_REVIEW'],
-};
+function pillForStatus(r) {
+  const n = r.allocations ? r.allocations.length : 0;
+  const map = {
+    READY_AUTO_LINK: ['pill-green', 'Auto-matched'],
+    SUGGESTED_1_TO_1: ['pill-cyan', 'Suggested match'],
+    SUGGESTED_MULTI_INVOICE: ['pill-cyan', `Multi-invoice (${n})`],
+    SUGGESTED_PARTIAL: ['pill-purple', 'Partial match'],
+    ROUNDING_TOLERANCE: ['pill-amber', 'Rounding check'],
+    DUPLICATE_OR_SETTLED_UUID: ['pill-red', 'Duplicate blocked'],
+    NEEDS_MANUAL_REVIEW: ['pill-neutral', 'Needs review'],
+  };
+  return map[r.status] || ['pill-neutral', r.status];
+}
+function humanMethod(f, p) {
+  const fund = f === 'CREDIT_LINE' ? 'Credit line' : 'Digital account';
+  const prov = p === 'PROV_A' ? 'Provider A' : 'Provider B';
+  return `${fund} · ${prov}`;
+}
+function fmtMxn(v) { return '$' + Number(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
 
-function switchMode(mode) {
-  currentMode = mode;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  document.getElementById('toast-msg').textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 4800);
+}
+
+function switchWorkspace(mode) {
+  workspace = mode;
+  closeDrawer();
   document.getElementById('view-customer').classList.toggle('hidden', mode !== 'customer');
   document.getElementById('view-internal').classList.toggle('hidden', mode !== 'internal');
-  document.getElementById('btn-mode').textContent = mode === 'customer' ? 'Switch: Internal Ops (F)' : 'Switch: Customer Smart Bulk V3';
+  document.getElementById('nav-spei').classList.toggle('active', mode === 'customer');
   if (mode === 'internal' && opsRows.length === 0) loadOpsReview();
 }
-function toggleMode() { switchMode(currentMode === 'customer' ? 'internal' : 'customer'); }
+
+function switchSpeiTab(tab) {
+  speiTab = tab;
+  closeDrawer();
+  document.getElementById('tab-payments').classList.toggle('active', tab === 'payments');
+  document.getElementById('tab-bulkv3').classList.toggle('active', tab === 'bulkv3');
+  document.getElementById('panel-payments').classList.toggle('hidden', tab !== 'payments');
+  document.getElementById('panel-bulkv3').classList.toggle('hidden', tab !== 'bulkv3');
+  if (tab === 'payments') loadHistory();
+}
+
+function setSubFilter(f) {
+  subFilter = f;
+  ['all','review','ready','blocked'].forEach(k => document.getElementById('st-'+k).classList.toggle('active', k === f));
+  renderBatch();
+}
 
 async function init() {
   const res = await fetch('/api/companies');
   const list = await res.json();
   const sel = document.getElementById('company-select');
-  sel.innerHTML = list.map(c => `<option value="${c.company_id}">${c.company_id} · ${c.erp_type} (${c.employee_band})</option>`).join('');
-  if (list.length > 0) {
-    currentCompany = list[0].company_id;
-    await loadCompany(currentCompany);
-  }
+  sel.innerHTML = list.map(c => `<option value="${c.company_id}">${c.company_id} · ${c.erp_type.replace('_',' ')} (${c.employee_band})</option>`).join('');
+  if (list.length) { currentCompany = list[0].company_id; await loadCompany(currentCompany); }
 }
 
 async function loadCompany(cid) {
   currentCompany = cid;
   document.getElementById('company-select').value = cid;
-  hideToast();
-  await loadDemoBatch();
-}
-
-async function loadDemoBatch() {
-  const res = await fetch(`/api/demo-batch?company_id=${encodeURIComponent(currentCompany)}`);
+  closeDrawer();
+  const res = await fetch(`/api/demo-batch?company_id=${encodeURIComponent(cid)}`);
   currentBatch = await res.json();
-  selectedRowIdx = currentBatch.rows.findIndex(r => r.status === 'SUGGESTED_MULTI_INVOICE');
-  if (selectedRowIdx < 0) selectedRowIdx = 0;
   renderBatch();
+  if (speiTab === 'payments') loadHistory();
 }
 
 async function handleCsvUpload(ev) {
@@ -381,12 +531,11 @@ async function handleCsvUpload(ev) {
     method: 'POST', headers: {'Content-Type': 'text/csv'}, body: text
   });
   currentBatch = await res.json();
-  selectedRowIdx = 0;
-  renderBatch();
-  showToast(`Pre-flight completed on ${file.name}: ${currentBatch.summary.total_rows} rows validated deterministically.`);
+  setSubFilter('all');
+  showToast(`Pre-flight validated ${currentBatch.summary.total_rows} rows from ${file.name}.`);
 }
 
-function renderBatch() {
+function renderBatch(flashIdx = -1) {
   const b = currentBatch;
   const pill = document.getElementById('sat-pill');
   const banner = document.getElementById('sat-banner');
@@ -395,52 +544,98 @@ function renderBatch() {
     banner.classList.add('hidden');
   } else {
     pill.className = 'pill pill-red'; pill.textContent = 'SAT disconnected';
-    document.getElementById('sat-banner-text').innerHTML = `<strong>SAT/ERP Sync Disconnected (${b.sat_reason}):</strong> Auto-matching is degraded until authorization is renewed.`;
+    document.getElementById('sat-banner-text').innerHTML = `<strong>SAT connection paused (${b.sat_reason}):</strong> Auto-matching is degraded until authorization is renewed.`;
     banner.classList.remove('hidden');
   }
 
   const s = b.summary;
-  document.getElementById('kpi-ready').textContent = `${s.ready_auto_link} rows · $${Number(s.ready_amount_mxn).toLocaleString()}`;
-  document.getElementById('kpi-sugg').textContent = `${s.suggested} rows (1-click)`;
-  document.getElementById('kpi-blocked').textContent = `${s.blocked} blocked safely`;
-  document.getElementById('kpi-rate').textContent = `${s.projected_auto_match_pct}% (vs 72.4% V1)`;
-  document.getElementById('btn-dispatch').textContent = `Confirm & Dispatch Batch (${s.dispatchable_rows})`;
+  document.getElementById('kpi-ready').textContent = `${s.ready_auto_link} · ${fmtMxn(s.ready_amount_mxn)}`;
+  document.getElementById('kpi-sugg').textContent = `${s.suggested} to confirm`;
+  document.getElementById('kpi-blocked').textContent = `${s.blocked} excluded`;
+  document.getElementById('kpi-rate').textContent = `${s.projected_auto_match_pct}%`;
+  document.getElementById('btn-dispatch').innerHTML = `<svg class="nav-ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Confirm &amp; send (${s.dispatchable_rows})`;
+
+  document.getElementById('cnt-all').textContent = b.rows.length;
+  document.getElementById('cnt-review').textContent = s.suggested + s.manual_review;
+  document.getElementById('cnt-ready').textContent = s.ready_auto_link;
+  document.getElementById('cnt-blocked').textContent = s.blocked;
+
+  const visible = b.rows.map((r, idx) => ({r, idx})).filter(({r}) => {
+    if (subFilter === 'ready') return r.status === 'READY_AUTO_LINK';
+    if (subFilter === 'blocked') return r.blocked;
+    if (subFilter === 'review') return !r.blocked && r.status !== 'READY_AUTO_LINK';
+    return true;
+  });
 
   const tbody = document.getElementById('batch-tbody');
-  if (!b.rows.length) {
-    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#71757A;padding:28px;">No open obligations or batch rows for this company (clean empty state).</td></tr>';
+  if (!visible.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#71757A;padding:36px;">No rows in this view.</td></tr>';
     return;
   }
-  tbody.innerHTML = b.rows.map((r, i) => {
-    const [cls, lbl] = PILL_MAP[r.status] || ['pill-neutral', r.status];
-    const act = r.blocked ? '<span style="color:var(--red-fg);font-weight:600;">Excluded</span>'
-      : r.status === 'READY_AUTO_LINK' ? '<span style="color:var(--green-fg);font-weight:600;">Verified</span>'
-      : `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); acceptRow(${i})">Accept</button>`;
-    return `<tr class="row-clickable ${i===selectedRowIdx?'row-selected':''}" onclick="selectRow(${i})">
-      <td><strong>${r.supplier_id || 'Unknown'}</strong><div class="mono">${r.payment_id} · ${r.audit_note}</div></td>
-      <td><strong>$${Number(r.amount_mxn).toLocaleString('en-US',{minimumFractionDigits:2})}</strong></td>
-      <td>${r.funding} · ${r.provider}</td>
+  tbody.innerHTML = visible.map(({r, idx}) => {
+    const [cls, lbl] = pillForStatus(r);
+    const act = r.blocked ? '<span style="color:var(--red-fg);font-size:13px;font-weight:500;">Excluded</span>'
+      : r.status === 'READY_AUTO_LINK' ? '<span style="color:var(--green-fg);font-size:13px;font-weight:500;">Verified</span>'
+      : `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); acceptRow(${idx})">Confirm</button>`;
+    return `<tr class="row-click ${idx===flashIdx?'row-flash':''}" onclick="openDrawer(${idx})">
+      <td><div class="cell-primary">${r.supplier_id}</div><div class="cell-sub">${r.payment_id} · ${r.audit_note}</div></td>
+      <td class="amount">${fmtMxn(r.amount_mxn)}</td>
+      <td>${humanMethod(r.funding, r.provider)}</td>
       <td><span class="pill ${cls}">${lbl}</span></td>
-      <td>${act}</td>
+      <td style="text-align:right;">${act}</td>
     </tr>`;
   }).join('');
-  renderDrawer();
 }
 
-function selectRow(i) { selectedRowIdx = i; renderBatch(); }
+function openDrawer(idx) {
+  const r = currentBatch.rows[idx];
+  if (!r) return;
+  const [cls, lbl] = pillForStatus(r);
+  const totalAlloc = r.allocations.reduce((a, x) => a + Number(x.allocated_mxn), 0);
+  const allocCards = r.allocations.length ? r.allocations.map(a => `
+    <div class="alloc-card">
+      <div><div class="cell-primary">${a.obligation_id}</div><div class="cell-sub">Due ${a.due_at} · Remaining ${fmtMxn(a.remaining_balance_mxn)}</div></div>
+      <div class="amount">${fmtMxn(a.allocated_mxn)}</div>
+    </div>`).join('') : '<div style="color:var(--fg-low);font-size:13px;margin:12px 0;">No open invoice linked (blocked duplicate or requires manual UUID).</div>';
 
-function acceptRow(i) {
-  const r = currentBatch.rows[i];
+  document.getElementById('drawer-body').innerHTML = `
+    <div class="drawer-head">
+      <span class="pill ${cls}">${lbl}</span>
+      <button class="drawer-close" onclick="closeDrawer()">&times;</button>
+    </div>
+    <div class="drawer-amt">${fmtMxn(r.amount_mxn)}</div>
+    <div style="color:var(--fg-low);font-size:13.5px;margin-bottom:16px;">${r.supplier_id} · ${r.payment_id}</div>
+    <div class="kv-row"><span class="kv-k">Payment method</span><span class="kv-v">${humanMethod(r.funding, r.provider)}</span></div>
+    <div class="kv-row"><span class="kv-k">Validation note</span><span class="kv-v" style="max-width:240px;">${r.audit_note}</span></div>
+    <div style="font-size:12px;font-weight:600;text-transform:uppercase;color:var(--fg-low);margin:18px 0 8px;">Matched SAT Invoices (${r.allocations.length})</div>
+    ${allocCards}
+    ${r.allocations.length ? `<div class="sum-banner">Allocated ${fmtMxn(totalAlloc)} · $0.00 unallocated</div>` : ''}
+  `;
+  document.getElementById('drawer-footer').innerHTML = (!r.blocked && r.status !== 'READY_AUTO_LINK')
+    ? `<button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="acceptRow(${idx}); closeDrawer();">Confirm invoice link</button>`
+    : `<button class="btn btn-ghost" style="width:100%;justify-content:center;" onclick="closeDrawer()">Close</button>`;
+
+  document.getElementById('drawer-bg').classList.add('open');
+  document.getElementById('slide-drawer').classList.add('open');
+}
+function closeDrawer() {
+  document.getElementById('drawer-bg').classList.remove('open');
+  document.getElementById('slide-drawer').classList.remove('open');
+}
+
+function acceptRow(idx) {
+  const r = currentBatch.rows[idx];
   if (r.blocked) return;
   r.status = 'READY_AUTO_LINK';
-  r.audit_note = `Confirmed by AP Analyst (${r.allocations.length} CFDI linked).`;
+  r.audit_note = `Confirmed (${r.allocations.length} SAT invoice${r.allocations.length>1?'s':''} linked).`;
   recalcSummary();
-  renderBatch();
-  showToast(`Accepted ${r.payment_id}: ${r.allocations.length} SAT CFDI(s) linked for guaranteed AUTO reconciliation.`);
+  renderBatch(idx);
+  setTimeout(() => renderBatch(-1), 650);
+  showToast(`Confirmed ${r.payment_id}: linked to ${r.allocations.length} SAT invoice(s) for auto-reconciliation.`);
 }
 
 function recalcSummary() {
-  let ready = 0, readyAmt = 0, sugg = 0, blocked = 0, manual = 0, disp = 0;
+  let ready=0, readyAmt=0, sugg=0, blocked=0, manual=0, disp=0;
   for (const r of currentBatch.rows) {
     if (r.status === 'READY_AUTO_LINK') { ready++; readyAmt += Number(r.amount_mxn); disp++; }
     else if (r.blocked) { blocked++; }
@@ -454,59 +649,55 @@ function recalcSummary() {
   };
 }
 
-function renderDrawer() {
-  const d = document.getElementById('detail-drawer');
-  const r = currentBatch && currentBatch.rows[selectedRowIdx];
-  if (!r) return;
-  const allocHtml = r.allocations.length ? r.allocations.map(a => `
-    <div class="alloc-card">
-      <div><div class="mono" style="color:var(--fg-high);font-weight:700;">${a.obligation_id}</div><div style="font-size:11.5px;color:var(--fg-low);">Due ${a.due_at} · Rem: $${a.remaining_balance_mxn}</div></div>
-      <div style="font-weight:700;">$${Number(a.allocated_mxn).toLocaleString('en-US',{minimumFractionDigits:2})}</div>
-    </div>`).join('') : '<div style="color:var(--fg-low);font-size:12.5px;margin-bottom:10px;">No automatic allocation (blocked or needs manual UUID selection).</div>';
-  const totalAlloc = r.allocations.reduce((acc, a) => acc + Number(a.allocated_mxn), 0);
-  d.innerHTML = `
-    <h3>${r.status.replace(/_/g,' ')}</h3>
-    <div class="drawer-sub">${r.supplier_id} · $${Number(r.amount_mxn).toLocaleString('en-US',{minimumFractionDigits:2})} · ${r.provider}</div>
-    <div style="font-size:12px;margin-bottom:10px;">${r.audit_note}</div>
-    ${allocHtml}
-    ${r.allocations.length ? `<div class="sum-box">Total Allocated: $${totalAlloc.toLocaleString('en-US',{minimumFractionDigits:2})} (0.00 orphan)</div>` : ''}
-    ${(!r.blocked && r.status !== 'READY_AUTO_LINK') ? `<button class="btn btn-primary" style="width:100%;" onclick="acceptRow(${selectedRowIdx})">Confirm ${r.allocations.length}-Invoice Link for ERP Export</button>` : ''}
-  `;
-}
-
 async function runProvaRetry() {
   const res = await fetch(`/api/prova-retry?company_id=${encodeURIComponent(currentCompany)}`, {method:'POST'});
-  const data = await res.json();
-  showToast(`PROV_A T+1 Retry completed for ${data.company_id}: checked ${data.candidates_checked} unallocated PROV_A payments -> ${data.newly_matched_count} newly auto-matched (Q2 friction ${data.q2_not_auto_before_pct}% -> ${data.q2_not_auto_after_pct}%).`);
+  const d = await res.json();
+  showToast(`Provider A T+1 retry checked ${d.candidates_checked} payments: ${d.newly_matched_count} newly matched (Q2 friction ${d.q2_not_auto_before_pct}% -> ${d.q2_not_auto_after_pct}%).`);
 }
 
 async function exportErpCsv() {
-  const res = await fetch('/api/export-erp', {
-    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(currentBatch)
-  });
+  const res = await fetch('/api/export-erp', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(currentBatch)});
   const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url; a.download = `${currentCompany}_desktop_erp_reconciliation.csv`; a.click();
-  showToast(`Downloaded Desktop ERP reconciliation CSV (${currentCompany}_desktop_erp_reconciliation.csv) — UTF-8 BOM, CONTPAQi/Aspel/SAP B1 ready.`);
+  a.href = URL.createObjectURL(blob); a.download = `${currentCompany}_erp_reconciliation.csv`; a.click();
+  showToast(`Exported ${currentCompany}_erp_reconciliation.csv (UTF-8 BOM, ready for CONTPAQi / Aspel / SAP B1).`);
 }
 
 function dispatchBatch() {
-  showToast(`Dispatched ${currentBatch.summary.dispatchable_rows} valid SPEI payments (${currentBatch.summary.blocked} blocked duplicate(s) safely excluded).`);
+  showToast(`Sent ${currentBatch.summary.dispatchable_rows} SPEI payments (${currentBatch.summary.blocked} blocked duplicate safely excluded).`);
+}
+
+async function loadHistory() {
+  const res = await fetch(`/api/payments?company_id=${encodeURIComponent(currentCompany)}`);
+  histPayments = await res.json();
+  renderHistory();
+}
+function renderHistory() {
+  const q = (document.getElementById('hist-search').value || '').toUpperCase();
+  const rows = histPayments.filter(p => !q || p.payment_id.includes(q) || p.origin.includes(q)).slice(0, 50);
+  document.getElementById('hist-tbody').innerHTML = rows.map(p => `
+    <tr>
+      <td class="cell-primary">${p.payment_id}</td>
+      <td class="amount">${fmtMxn(p.amount_mxn)}</td>
+      <td>${p.created_at.slice(0,10)}</td>
+      <td>${p.origin.replace(/_/g,' ')}</td>
+      <td>${humanMethod(p.funding, p.provider)}</td>
+      <td><span class="pill ${p.status==='SETTLED'?'pill-green':'pill-red'}">${p.status==='SETTLED'?'Paid':'Rejected'}</span></td>
+    </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:#71757A;padding:30px;">No historical payments.</td></tr>';
 }
 
 async function loadOpsReview() {
   const res = await fetch('/api/review');
   opsRows = await res.json();
-  const counts = {ACTIVE:0, LAPSED:0, NOT_DUE:0, INSUFFICIENT_DATA:0, IMMATURE:0};
+  const c = {ACTIVE:0, LAPSED:0, NOT_DUE:0, INSUFFICIENT_DATA:0, IMMATURE:0};
   let contrib = 0;
-  for (const r of opsRows) { counts[r.retention_state] = (counts[r.retention_state]||0)+1; contrib += Number(r.contribution_3m_mxn); }
-  const mature = opsRows.length - counts.IMMATURE;
+  for (const r of opsRows) { c[r.retention_state]=(c[r.retention_state]||0)+1; contrib += Number(r.contribution_3m_mxn); }
+  const mat = opsRows.length - c.IMMATURE;
   document.getElementById('ops-kpis').innerHTML = `
-    <div class="kpi-card"><div class="kpi-label">True Mature Churn (LAPSED)</div><div class="kpi-value" style="color:var(--red-fg)">${counts.LAPSED} / ${mature} (${(100*counts.LAPSED/mature).toFixed(1)}%)</div></div>
-    <div class="kpi-card"><div class="kpi-label">Active Mature Companies</div><div class="kpi-value" style="color:var(--green-fg)">${counts.ACTIVE}</div></div>
-    <div class="kpi-card"><div class="kpi-label">NOT_DUE / INSUFFICIENT_DATA</div><div class="kpi-value">${counts.NOT_DUE} / ${counts.INSUFFICIENT_DATA}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Total Q2 Net Contribution</div><div class="kpi-value">MXN ${(contrib/1e6).toFixed(2)}M</div></div>
+    <div><div class="kpi-item-label">True mature churn</div><div class="kpi-item-val" style="color:var(--red-fg)">${c.LAPSED} / ${mat} (${(100*c.LAPSED/mat).toFixed(1)}%)</div></div>
+    <div><div class="kpi-item-label">Active mature</div><div class="kpi-item-val" style="color:var(--green-fg)">${c.ACTIVE}</div></div>
+    <div><div class="kpi-item-label">Not due / Disconnected</div><div class="kpi-item-val">${c.NOT_DUE} / ${c.INSUFFICIENT_DATA}</div></div>
+    <div><div class="kpi-item-label">Q2 net contribution</div><div class="kpi-item-val">MXN ${(contrib/1e6).toFixed(2)}M</div></div>
   `;
   renderOpsTable();
 }
@@ -514,32 +705,18 @@ async function loadOpsReview() {
 function renderOpsTable() {
   const q = document.getElementById('ops-search').value.trim().toUpperCase();
   const st = document.getElementById('ops-state').value;
-  const hf = document.getElementById('ops-high-friction').checked;
-  const filtered = opsRows.filter(r => {
-    if (q && !r.company_id.toUpperCase().includes(q)) return false;
-    if (st && r.retention_state !== st) return false;
-    if (hf && !(r.not_auto_matched_share_3m !== '' && Number(r.not_auto_matched_share_3m) > 0.15)) return false;
-    return true;
-  }).slice(0, 100);
-  document.getElementById('ops-tbody').innerHTML = filtered.map(r => `
-    <tr>
-      <td><strong>${r.company_id}</strong></td>
-      <td><span class="pill ${r.retention_state==='ACTIVE'?'pill-green':r.retention_state==='LAPSED'?'pill-red':r.retention_state==='INSUFFICIENT_DATA'?'pill-amber':'pill-neutral'}">${r.retention_state}</span></td>
-      <td>${r.billpay_share_3m || '—'}</td>
-      <td>${r.not_auto_matched_share_3m || '—'}</td>
-      <td>$${Number(r.contribution_3m_mxn).toLocaleString('en-US',{minimumFractionDigits:2})}</td>
-      <td><button class="btn btn-secondary btn-sm" onclick="previewCustomer('${r.company_id}')">Preview in Smart Bulk V3</button></td>
-    </tr>
-  `).join('');
+  const hf = document.getElementById('ops-hf').checked;
+  const list = opsRows.filter(r => (!q || r.company_id.toUpperCase().includes(q)) && (!st || r.retention_state===st) && (!hf || (r.not_auto_matched_share_3m!=='' && Number(r.not_auto_matched_share_3m)>0.15))).slice(0, 100);
+  document.getElementById('ops-tbody').innerHTML = list.map(r => `
+    <tr class="row-click" onclick="switchWorkspace('customer'); loadCompany('${r.company_id}')">
+      <td class="cell-primary">${r.company_id}</td>
+      <td><span class="pill ${r.retention_state==='ACTIVE'?'pill-green':r.retention_state==='LAPSED'?'pill-red':r.retention_state==='INSUFFICIENT_DATA'?'pill-amber':'pill-neutral'}">${r.retention_state.replace(/_/g,' ')}</span></td>
+      <td class="amount">${r.billpay_share_3m ? (Number(r.billpay_share_3m)*100).toFixed(1)+'%' : '—'}</td>
+      <td class="amount">${r.not_auto_matched_share_3m ? (Number(r.not_auto_matched_share_3m)*100).toFixed(1)+'%' : '—'}</td>
+      <td class="amount">${fmtMxn(r.contribution_3m_mxn)}</td>
+      <td style="text-align:right;"><button class="btn btn-secondary btn-sm">Open in Smart Bulk V3</button></td>
+    </tr>`).join('');
 }
-
-function previewCustomer(cid) {
-  switchMode('customer');
-  loadCompany(cid);
-}
-
-function showToast(msg) { const t = document.getElementById('toast-box'); t.textContent = msg; t.style.display = 'block'; }
-function hideToast() { document.getElementById('toast-box').style.display = 'none'; }
 
 init();
 </script>
@@ -557,9 +734,18 @@ def _load_company_list(data_dir: Path) -> List[Dict[str, str]]:
                 "erp_type": (row.get("erp_type") or "").strip(),
                 "employee_band": (row.get("employee_band") or "").strip(),
             })
-    # Put high-value DESKTOP_ERP Mid-Market companies first for instant demo convenience
     items.sort(key=lambda x: (0 if x["erp_type"] == "DESKTOP_ERP" and x["employee_band"] in ("51-250", "251+") else 1, x["company_id"]))
     return items
+
+
+def _load_company_payments(data_dir: Path, cid: str) -> List[Dict[str, str]]:
+    out: List[Dict[str, str]] = []
+    with (data_dir / "payments.csv").open("r", encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            if row["company_id"].strip() == cid:
+                out.append({k: (v or "").strip() for k, v in row.items()})
+    out.sort(key=lambda x: x["created_at"], reverse=True)
+    return out
 
 
 def serve_app(data_dir: Path, host: str = "127.0.0.1", port: int = 8765) -> None:
@@ -586,15 +772,16 @@ def serve_app(data_dir: Path, host: str = "127.0.0.1", port: int = 8765) -> None
                 self._send(200, CLARA_HTML.encode("utf-8"), "text/html; charset=utf-8")
             elif parsed.path == "/api/companies":
                 self._send(200, json.dumps(companies_list[:200]).encode("utf-8"), "application/json")
+            elif parsed.path == "/api/payments":
+                cid = (qs.get("company_id") or [companies_list[0]["company_id"]])[0]
+                self._send(200, json.dumps(_load_company_payments(data_dir, cid)).encode("utf-8"), "application/json")
             elif parsed.path == "/api/demo-batch":
                 cid = (qs.get("company_id") or [companies_list[0]["company_id"]])[0]
                 ctx = load_company_context(data_dir, cid)
-                batch = build_demo_batch_for_company(ctx)
-                res = validate_bulk_batch(ctx, batch)
+                res = validate_bulk_batch(ctx, build_demo_batch_for_company(ctx))
                 self._send(200, json.dumps(res).encode("utf-8"), "application/json")
             elif parsed.path == "/api/review":
-                rows = compute_company_review(data_dir)
-                self._send(200, json.dumps(rows).encode("utf-8"), "application/json")
+                self._send(200, json.dumps(compute_company_review(data_dir)).encode("utf-8"), "application/json")
             elif parsed.path == "/api/review.csv":
                 rows = compute_company_review(data_dir)
                 buf = io.StringIO()
@@ -614,17 +801,14 @@ def serve_app(data_dir: Path, host: str = "127.0.0.1", port: int = 8765) -> None
             if parsed.path == "/api/validate-csv":
                 cid = (qs.get("company_id") or [companies_list[0]["company_id"]])[0]
                 ctx = load_company_context(data_dir, cid)
-                rows = list(csv.DictReader(io.StringIO(raw_body)))
-                res = validate_bulk_batch(ctx, rows)
+                res = validate_bulk_batch(ctx, list(csv.DictReader(io.StringIO(raw_body))))
                 self._send(200, json.dumps(res).encode("utf-8"), "application/json")
             elif parsed.path == "/api/prova-retry":
                 cid = (qs.get("company_id") or [companies_list[0]["company_id"]])[0]
                 ctx = load_company_context(data_dir, cid)
-                res = run_prova_t1_retry(ctx)
-                self._send(200, json.dumps(res).encode("utf-8"), "application/json")
+                self._send(200, json.dumps(run_prova_t1_retry(ctx)).encode("utf-8"), "application/json")
             elif parsed.path == "/api/export-erp":
-                validated = json.loads(raw_body)
-                csv_text = export_desktop_erp_csv(validated)
+                csv_text = export_desktop_erp_csv(json.loads(raw_body))
                 self._send(200, csv_text.encode("utf-8"), "text/csv; charset=utf-8")
             else:
                 self._send(404, b"Not found", "text/plain")
