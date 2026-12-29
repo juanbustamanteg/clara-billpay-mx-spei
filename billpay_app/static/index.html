@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Clara · SPEI Payments</title>
+<title>Clara · Smart Reconciliation &amp; ERP Sync</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23011131'/%3E%3Cpath fill='%23FFFFFF' fill-rule='evenodd' d='M12.638 18.072a.559.559 0 0 1-1.12 0 5.52 5.52 0 0 0-5.517-5.513.559.559 0 1 1 0-1.118 5.52 5.52 0 0 0 5.518-5.513.56.56 0 0 1 1.119 0 5.52 5.52 0 0 0 5.517 5.513H21.6C21.31 6.407 17.12 2.4 12.009 2.4 6.71 2.4 2.4 6.707 2.4 12c0 5.294 4.31 9.6 9.609 9.6 5.11 0 9.3-4.007 9.591-9.041h-3.445a5.52 5.52 0 0 0-5.517 5.513' clip-rule='evenodd'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/clara.css">
 </head>
@@ -30,7 +30,7 @@
         </div>
       </div>
 
-      <div class="nav-group" id="grp-mgmt">
+      <div class="nav-group open" id="grp-mgmt">
         <div class="nav-section" onclick="toggleGroup('grp-mgmt')">
           <span class="nav-section-left"><span class="ic" data-ic="management"></span><span class="nav-label">Management</span></span>
           <span class="ic ic-xs chev" data-ic="chevron"></span>
@@ -61,12 +61,14 @@
         </div>
       </div>
 
-      <div class="nav-group" id="grp-acct">
+      <div class="nav-group open" id="grp-acct">
         <div class="nav-section" onclick="toggleGroup('grp-acct')">
           <span class="nav-section-left"><span class="ic" data-ic="accounting"></span><span class="nav-label">Accounting</span></span>
           <span class="ic ic-xs chev" data-ic="chevron"></span>
         </div>
-        <div class="nav-sub-wrap"><div class="nav-sub">Movements</div></div>
+        <div class="nav-sub-wrap">
+          <div class="nav-sub" id="nav-erpsync" onclick="switchWorkspace('erpsync')">ERP Sync <span class="badge-lime" id="erp-nav-badge">0</span></div>
+        </div>
       </div>
 
       <div class="nav-group" id="grp-ben">
@@ -107,64 +109,80 @@
 
     <div class="toast" id="toast"><span class="toast-dot"></span><span id="toast-msg"></span></div>
 
-    <!-- 1. SPEI PAYMENTS WORKSPACE -->
+    <!-- 1. SPEI PAYMENTS & SMART RECONCILIATION WORKSPACE -->
     <main class="content" id="view-customer">
       <div class="page-header">
         <h1>SPEI Payments</h1>
         <span class="pill pill-green" id="sat-pill">SAT connected</span>
+        <span class="pill pill-blue" id="agent-top-pill" style="cursor:pointer;" onclick="switchWorkspace('erpsync')">ERP Sync Agent · Connected</span>
       </div>
 
       <div class="tabs">
         <div class="tab" id="tab-payments" onclick="switchSpeiTab('payments')">Payments</div>
-        <div class="tab active" id="tab-bulkv3" onclick="switchSpeiTab('bulkv3')">Smart Bulk V3 <span class="count-chip">New</span></div>
+        <div class="tab active" id="tab-bulkv3" onclick="switchSpeiTab('bulkv3')">Smart Reconciliation <span class="count-chip">Bulk + Single</span></div>
+        <div class="tab" id="tab-retry" onclick="switchSpeiTab('retry')">Auto-Retry Queue <span class="count-chip" id="retry-tab-count">0</span></div>
         <div class="tab">Beneficiaries</div>
-        <div class="tab">Settings</div>
       </div>
 
+      <!-- SAT DISCONNECT ALERT -->
       <div class="alert-banner hidden" id="sat-banner">
-        <span id="sat-banner-text"></span>
-        <button class="btn btn-secondary btn-sm" onclick="showToast('Opens Clara SAT e.firma / CIEC reconnection flow.')">Reconnect SAT</button>
+        <div>
+          <strong id="sat-banner-title">SAT / ERP Connection Disconnected</strong>
+          <div id="sat-banner-sub" style="margin-top:2px;">Invoice auto-matching is degraded until e.firma / CIEC is reconnected.</div>
+        </div>
+        <button class="btn btn-primary" onclick="showToast('Reconnect flow triggered — e.firma / CIEC renewal link sent to controller.')">Reconnect SAT</button>
       </div>
 
-      <!-- TAB: SMART BULK V3 -->
+      <!-- TAB 1: SMART RECONCILIATION (BULK + INDIVIDUAL) -->
       <section id="panel-bulkv3">
-        <div class="kpi-strip">
-          <div><div class="kpi-item-label">Ready to auto-match</div><div class="kpi-item-val" id="kpi-ready">—</div></div>
-          <div><div class="kpi-item-label">Smart suggestions</div><div class="kpi-item-val" id="kpi-sugg">—</div></div>
-          <div><div class="kpi-item-label">Blocked duplicates</div><div class="kpi-item-val" id="kpi-blocked">—</div></div>
-          <div><div class="kpi-item-label">Projected auto-match rate</div><div class="kpi-item-val" id="kpi-rate">—</div></div>
-        </div>
-
-        <div class="credit-strip" id="credit-strip"></div>
-
         <div class="toolbar">
           <div class="toolbar-left">
-            <button class="btn btn-ghost" onclick="openUploadModal()"><span class="ic" data-ic="plus"></span>New bulk batch</button>
-            <button class="btn btn-ghost" onclick="runProvaRetry()">Run Provider A T+1 Retry</button>
+            <div class="search-wrap">
+              <span class="ic" data-ic="search"></span>
+              <input class="search-input" type="text" id="batch-search" placeholder="Search beneficiary, payment or UUID" oninput="renderBatchTable()">
+            </div>
+            <button class="btn btn-ghost" onclick="openSingleModal()"><span class="ic" data-ic="plus"></span>Single payment</button>
+            <button class="btn btn-ghost" onclick="openUploadModal()"><span class="ic" data-ic="download"></span>Bulk CSV</button>
           </div>
           <div class="toolbar-right">
-            <button class="btn btn-secondary" onclick="openErpModal()"><span class="ic" data-ic="download"></span>Export for ERP</button>
-            <button class="btn btn-primary" id="btn-dispatch" onclick="openConfirmModal()"><span class="ic" data-ic="plus"></span>Confirm &amp; send</button>
+            <button class="btn btn-secondary" onclick="switchWorkspace('erpsync')">View ERP Sync</button>
+            <button class="btn btn-primary" id="btn-dispatch" onclick="openConfirmModal()"><span class="ic" data-ic="plus"></span>Send &amp; Auto-Sync</button>
+          </div>
+        </div>
+
+        <div class="kpi-strip" id="batch-kpis"></div>
+        <div class="credit-strip" id="credit-strip"></div>
+
+        <!-- BULK ACTION BAR (Shown when 1+ rows selected) -->
+        <div class="bulk-bar hidden" id="bulk-action-bar">
+          <div><strong id="bulk-sel-count">0</strong> payments selected — apply manual action in bulk:</div>
+          <div class="bulk-bar-actions">
+            <button class="btn-dark-lime" onclick="bulkAcceptSelected()">Accept Selected</button>
+            <button class="btn-dark-ghost" onclick="bulkSwitchFunding('CREDIT_LINE')">Switch to Credit (PROV_B)</button>
+            <button class="btn-dark-ghost" onclick="bulkSwitchFunding('OWN_FUNDS')">Switch to Digital (PROV_A)</button>
+            <button class="btn-dark-ghost" onclick="bulkPushErp()">Push Selected to ERP</button>
+            <button class="btn-dark-ghost" onclick="clearSelection()">Clear</button>
           </div>
         </div>
 
         <div class="subtabs">
-          <div class="subtab active" id="st-all" onclick="setSubFilter('all')">All rows <span class="count-chip" id="cnt-all">0</span></div>
-          <div class="subtab" id="st-review" onclick="setSubFilter('review')">Needs confirmation <span class="count-chip" id="cnt-review">0</span></div>
-          <div class="subtab" id="st-ready" onclick="setSubFilter('ready')">Auto-matched <span class="count-chip" id="cnt-ready">0</span></div>
-          <div class="subtab" id="st-blocked" onclick="setSubFilter('blocked')">Blocked <span class="count-chip" id="cnt-blocked">0</span></div>
+          <div class="subtab active" id="st-all" onclick="setBatchFilter('all')">All <span class="count-chip" id="cnt-all">0</span></div>
+          <div class="subtab" id="st-ready" onclick="setBatchFilter('ready')">Ready auto-link <span class="count-chip" id="cnt-ready">0</span></div>
+          <div class="subtab" id="st-suggested" onclick="setBatchFilter('suggested')">Needs review / Suggested <span class="count-chip" id="cnt-suggested">0</span></div>
+          <div class="subtab" id="st-blocked" onclick="setBatchFilter('blocked')">Blocked <span class="count-chip" id="cnt-blocked">0</span></div>
         </div>
 
         <div class="table-bleed">
           <table>
             <thead>
               <tr>
+                <th class="chk-col"><input type="checkbox" class="row-chk" id="chk-all" onchange="toggleSelectAll(this.checked)"></th>
                 <th>Beneficiary</th>
                 <th style="text-align:right;padding-right:32px;">Amount</th>
-                <th>Method</th>
+                <th>Method / Rail</th>
                 <th>Status</th>
                 <th>Type</th>
-                <th style="text-align:right;">Action</th>
+                <th style="text-align:right;"></th>
               </tr>
             </thead>
             <tbody id="batch-tbody"></tbody>
@@ -172,17 +190,53 @@
           <div class="table-footer">
             <span id="batch-footer-count">0 payments</span>
             <div class="footer-controls">
-              <span>Payments per page: 50</span><span>Page 1 of 1</span>
-              <button class="pg-btn" disabled><span class="ic ic-xs" data-ic="pg_first"></span></button>
-              <button class="pg-btn" disabled><span class="ic ic-xs" data-ic="pg_prev"></span></button>
-              <button class="pg-btn" disabled><span class="ic ic-xs" data-ic="pg_next"></span></button>
-              <button class="pg-btn" disabled><span class="ic ic-xs" data-ic="pg_last"></span></button>
+              <span>Select checkboxes for bulk actions · Click any row for individual split editor</span>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- TAB: PAYMENTS HISTORY -->
+      <!-- TAB 2: COST-BOUNDED EVENT-DRIVEN AUTO-RETRY QUEUE -->
+      <section id="panel-retry" class="hidden">
+        <div class="policy-banner">
+          <div>
+            <div style="font-weight:600;color:var(--colors-fg-high);font-size:14.5px;">Cost-Bounded Event-Driven Auto-Retry Engine (Zero Blind Polling)</div>
+            <div style="font-size:12.5px;color:var(--colors-fg-med);margin-top:2px;">Wakes <strong>only</strong> when new PROV_A T+1 statements or SAT CFDI deltas arrive. Capped at 4 attempts to protect Clara compute before parking in Manual Queue.</div>
+            <div class="policy-steps">
+              <span class="policy-chip">1. T+0 Immediate</span>
+              <span class="policy-chip">2. T+1 PROV_A Statement Event</span>
+              <span class="policy-chip">3. T+3d SAT CFDI Delta</span>
+              <span class="policy-chip">4. T+7d Final Sweep &rarr; Dead-Letter Manual Queue</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button class="btn btn-primary" onclick="simulateT1Event()">Demo: Simulate T+1 Statement Arrival</button>
+          </div>
+        </div>
+
+        <div class="kpi-strip" id="retry-kpis"></div>
+
+        <div class="table-bleed">
+          <table>
+            <thead>
+              <tr>
+                <th>Payment ID / Created</th>
+                <th style="text-align:right;padding-right:32px;">Amount</th>
+                <th>Attempt</th>
+                <th>Retry State</th>
+                <th>Next Event Trigger / ERP Sync</th>
+              </tr>
+            </thead>
+            <tbody id="retry-tbody"></tbody>
+          </table>
+          <div class="table-footer">
+            <span id="retry-footer-count">0 items in queue</span>
+            <div class="footer-controls"><span>Recovered payments auto-push to Accounting &rarr; ERP Sync</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: PAYMENTS HISTORY -->
       <section id="panel-payments" class="hidden">
         <div class="toolbar">
           <div class="search-wrap">
@@ -190,7 +244,7 @@
             <input class="search-input" type="text" id="hist-search" placeholder="Search payment or origin" oninput="renderHistory()">
           </div>
           <div class="toolbar-right">
-            <button class="btn btn-secondary" onclick="exportErpCsv()"><span class="ic" data-ic="download"></span>Download</button>
+            <button class="btn btn-secondary" onclick="openSingleModal()"><span class="ic" data-ic="plus"></span>Single payment</button>
             <button class="btn btn-primary" onclick="openUploadModal()"><span class="ic" data-ic="plus"></span>New bulk batch</button>
           </div>
         </div>
@@ -219,18 +273,71 @@
 
     <!-- 2. INVOICES (SAT) WORKSPACE -->
     <main class="content hidden" id="view-invoices">
-      <div class="page-header"><h1>Invoices</h1><span class="pill pill-green" id="inv-sat-pill">SAT connected</span></div>
+      <div class="page-header"><h1>Invoices (SAT)</h1><span class="pill pill-green" id="inv-sat-pill">SAT connected</span></div>
       <div class="kpi-strip" id="inv-kpis"></div>
       <div class="table-bleed">
         <table>
-          <thead><tr><th>Supplier / Invoice ID</th><th>Due Date</th><th style="text-align:right;padding-right:32px;">Total</th><th>Status</th><th>Channel</th></tr></thead>
+          <thead><tr><th>Supplier / Invoice ID</th><th>Due Date</th><th style="text-align:right;padding-right:32px;">Total</th><th>Status</th><th>Channel</th><th style="text-align:right;">Action</th></tr></thead>
           <tbody id="inv-tbody"></tbody>
         </table>
-        <div class="table-footer"><span id="inv-footer-count">0 invoices</span><div class="footer-controls"><span>Invoices per page: 50</span><span>Page 1 of 1</span></div></div>
+        <div class="table-footer"><span id="inv-footer-count">0 invoices</span><div class="footer-controls"><span>Click Pay Single on any open CFDI to launch individual payment + Auto-Sync</span></div></div>
       </div>
     </main>
 
-    <!-- 3. INTERNAL OPS (OPTION F) WORKSPACE -->
+    <!-- 3. ACCOUNTING -> ERP SYNC WORKSPACE (CLOSED-LOOP HAPPY PATH ENDPOINT) -->
+    <main class="content hidden" id="view-erpsync">
+      <div class="page-header">
+        <h1>ERP Sync &amp; Ledger Confirmation</h1>
+        <span class="pill pill-green" id="erp-agent-pill"><span class="agent-dot online"></span>Sync Agent Connected</span>
+      </div>
+
+      <div class="erp-confirmed-banner hidden" id="erp-confirmed-banner">
+        <div>
+          <strong id="erp-banner-title">Closed-Loop Verified: ERP Sync Agent confirmed update &amp; ERP ledger is balanced ($0.00 variance)</strong>
+          <div id="erp-banner-sub" style="font-size:13px;margin-top:2px;">Double-entry polizas written directly to Desktop ERP with CFDI UUIDs attached — zero manual file upload required.</div>
+        </div>
+        <span class="pill pill-green" style="font-weight:700;">SUM(Debit) == SUM(Credit)</span>
+      </div>
+
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <select id="erp-sync-format" class="btn btn-ghost" onchange="loadErpSync()">
+            <option value="CONTPAQI">CONTPAQi Contabilidad (Desktop Agent)</option>
+            <option value="ASPEL_COI">Aspel COI (Desktop Agent)</option>
+            <option value="SAP_B1">SAP Business One (Connector)</option>
+          </select>
+          <button class="btn btn-ghost" id="btn-toggle-agent" onclick="toggleErpAgent()">Simulate Local Server Offline</button>
+        </div>
+        <div class="toolbar-right">
+          <button class="btn btn-ghost" style="color:var(--colors-fg-low);font-size:13px;" onclick="openErpModal()" title="Secondary fallback only if Desktop Sync Agent is not installed">Offline CSV Fallback</button>
+          <button class="btn btn-primary" onclick="switchWorkspace('customer')">Back to SPEI Payments</button>
+        </div>
+      </div>
+
+      <div class="kpi-strip" id="erp-kpis"></div>
+
+      <div class="table-bleed">
+        <table>
+          <thead>
+            <tr>
+              <th>ERP Poliza ID / Payment</th>
+              <th>CFDI UUID(s) &amp; Trigger</th>
+              <th style="text-align:right;padding-right:32px;">Debit / Credit</th>
+              <th>ERP Sync Agent ACK</th>
+              <th>ERP Ledger Confirmation</th>
+              <th style="text-align:right;"></th>
+            </tr>
+          </thead>
+          <tbody id="erp-sync-tbody"></tbody>
+        </table>
+        <div class="table-footer">
+          <span id="erp-footer-count">0 synced polizas</span>
+          <div class="footer-controls"><span id="erp-heartbeat-label">Clara ERP Sync Agent v2.4</span></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 4. INTERNAL OPS (OPTION F) WORKSPACE -->
     <main class="content hidden" id="view-internal">
       <div class="page-header"><h1>Retention &amp; Friction Triage</h1><span class="pill pill-purple">Clara Internal Only · Option F</span></div>
       <div class="kpi-strip" id="ops-kpis"></div>
@@ -273,14 +380,47 @@
     <div id="drawer-footer" style="margin-top:20px;"></div>
   </aside>
 
-  <!-- ===== CLARA 512px CENTERED MODAL: NEW SMART BULK V3 BATCH ===== -->
+  <!-- ===== MODAL 1: SINGLE PAYMENT (INDIVIDUAL FLOW) ===== -->
+  <div class="modal-wrap" id="modal-single">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title">New Single SPEI Payment</h2>
+        <button class="icon-btn" onclick="closeAllOverlays()"><span class="ic" data-ic="close"></span></button>
+      </div>
+      <div style="font-size:13.5px;color:var(--colors-fg-low);">Pay an individual SAT invoice with instant UUID pre-validation and automatic ERP Sync confirmation.</div>
+      <div>
+        <label class="modal-label">Open SAT Invoice (CFDI)</label>
+        <select id="single-invoice-sel" class="search-input" style="padding:0 12px;width:100%;" onchange="onSingleInvoicePick()"></select>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div>
+          <label class="modal-label">Amount (MXN)</label>
+          <input id="single-amount" type="number" step="0.01" class="search-input" style="padding:0 12px;width:100%;">
+        </div>
+        <div>
+          <label class="modal-label">Funding / Rail</label>
+          <select id="single-funding" class="search-input" style="padding:0 12px;width:100%;">
+            <option value="CREDIT_LINE">Credit line · Provider B (T+0)</option>
+            <option value="OWN_FUNDS">Digital account · Provider A (T+1 Auto-Retry)</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="closeAllOverlays()">Cancel</button>
+        <button class="btn btn-secondary" onclick="addSingleToQueue()">Add to Reconciliation Queue</button>
+        <button class="btn btn-primary" onclick="paySingleNow()">Pay &amp; Auto-Sync to ERP</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== MODAL 2: BULK CSV UPLOAD ===== -->
   <div class="modal-wrap" id="modal-upload">
     <div class="modal-card">
       <div class="modal-head">
-        <h2 class="modal-title">New Smart Bulk V3 Batch</h2>
+        <h2 class="modal-title">Upload Bulk SPEI CSV</h2>
         <button class="icon-btn" onclick="closeAllOverlays()"><span class="ic" data-ic="close"></span></button>
       </div>
-      <div style="font-size:14px;color:var(--colors-fg-low);">Upload a bulk SPEI CSV file. Smart Bulk V3 validates SAT UUIDs pre-flight, detects multi-invoice (1&rarr;N) &amp; partial payments, and blocks duplicates before dispatch.</div>
+      <div style="font-size:14px;color:var(--colors-fg-low);">Smart Reconciliation validates SAT UUIDs pre-flight, detects multi-invoice (1&rarr;N) &amp; partial payments, blocks duplicates, and pushes reconciled polizas automatically to your ERP.</div>
       <div class="kv-row" style="border-bottom:1px solid var(--colors-border-base);">
         <span class="kv-k">Active credit line</span>
         <span class="kv-v" id="modal-credit-line" style="font-weight:600;">—</span>
@@ -297,31 +437,31 @@
     </div>
   </div>
 
-  <!-- ===== CLARA 512px CENTERED MODAL: CONFIRM & DISPATCH ===== -->
+  <!-- ===== MODAL 3: CONFIRM & DISPATCH + AUTO-SYNC ===== -->
   <div class="modal-wrap" id="modal-confirm">
     <div class="modal-card">
       <div class="modal-head">
-        <h2 class="modal-title">Confirm &amp; send batch</h2>
+        <h2 class="modal-title">Confirm, Send &amp; Auto-Sync to ERP</h2>
         <button class="icon-btn" onclick="closeAllOverlays()"><span class="ic" data-ic="close"></span></button>
       </div>
       <div id="confirm-summary"></div>
       <div class="modal-footer">
         <button class="btn btn-ghost" onclick="closeAllOverlays()">Cancel</button>
-        <button class="btn btn-secondary" onclick="closeAllOverlays(); openErpModal();"><span class="ic" data-ic="download"></span>Preview ERP Poliza</button>
-        <button class="btn btn-primary" onclick="executeDispatch()">Send SPEI batch</button>
+        <button class="btn btn-primary" onclick="executeDispatch()">Send SPEI &amp; Push to ERP Agent</button>
       </div>
     </div>
   </div>
 
-  <!-- ===== CLARA 720px MODAL: DESKTOP ERP LAYOUT & POLIZA PREVIEW ===== -->
+  <!-- ===== MODAL 4: SECONDARY OFFLINE CSV FALLBACK ===== -->
   <div class="modal-wrap" id="modal-erp">
     <div class="modal-card wide">
       <div class="modal-head">
-        <h2 class="modal-title">Export Desktop ERP Reconciliation</h2>
+        <h2 class="modal-title">Offline ERP CSV Fallback</h2>
         <button class="icon-btn" onclick="closeAllOverlays()"><span class="ic" data-ic="close"></span></button>
       </div>
+      <div style="font-size:13px;color:var(--colors-fg-low);">Secondary fallback for environments where the Clara Desktop ERP Sync Agent is not installed yet. Normally polizas sync automatically via <strong>Accounting &rarr; ERP Sync</strong>.</div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-        <span style="font-size:14px;color:var(--colors-fg-med);">Select Mexican ERP layout (double-entry poliza with CFDI UUID):</span>
+        <span style="font-size:14px;color:var(--colors-fg-med);">ERP Layout:</span>
         <select id="erp-format-select" class="btn btn-ghost" onchange="refreshErpPreview()">
           <option value="CONTPAQI">CONTPAQi Contabilidad (CSV Poliza)</option>
           <option value="ASPEL_COI">Aspel COI (Poliza Layout)</option>
@@ -336,7 +476,7 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-ghost" onclick="closeAllOverlays()">Close</button>
-        <button class="btn btn-primary" onclick="exportErpCsv()"><span class="ic" data-ic="download"></span>Download ERP CSV (UTF-8 BOM)</button>
+        <button class="btn btn-primary" onclick="exportErpCsv()"><span class="ic" data-ic="download"></span>Download Fallback CSV</button>
       </div>
     </div>
   </div>

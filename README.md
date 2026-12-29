@@ -1,4 +1,4 @@
-# Clara BillPay Mexico (SPEI) — Deterministic Review Engine & Smart Bulk V3
+# Clara BillPay Mexico (SPEI) — Deterministic Review Engine & Smart Reconciliation
 
 100% offline **Python 3.9+** application (**zero external dependencies**, zero `pip install`, zero `npm`, zero paid APIs/LLMs) built for the **Product Lead: Payments Mexico (SPEI)** business case.
 
@@ -7,16 +7,12 @@
 ## Architecture (Strict Tenant & User Separation)
 1. **Internal Analytics Engine (`review` — Option F / Annex 1):**
    Single-command deterministic CLI that reads **any** folder containing the 8 standard BillPay CSV files (including unseen companies) and outputs `company_review.csv` with the exact 5 Annex 1 columns, formatting, and priority rules.
-2. **Customer-Facing End-to-End Feature (`Smart Bulk V3` — Option A Stages 1 & 2):**
-   Single-tenant AP reconciliation workbench built with Clara's live BillPay Design System (`#011131` sidebar, `#A4EB71` lime accent, `#0853B6` primary CTAs, verbatim Clara SVG icons):
-   - **Pre-flight UUID validation & hard duplicate/settled block** (isolates blocked rows without stalling valid payments)
-   - **Deterministic matching waterfall:** `1-to-1` → **Multi-Invoice (`1→N` subset-sum, FIFO)** → **Partial Payment** → **Rounding Tolerance (`≤ MXN 0.05`)** → Manual Review
-   - **Interactive SAT Invoice Split Editor Drawer:** toggle open CFDIs per supplier, edit custom MXN allocations, and verify `$0.00 unallocated` balance live
-   - **Inline Funding Switcher + Live Credit/Fee & Friction Strip:** switch rows between `Credit line · Provider B` and `Digital account · Provider A` and see live credit line utilization, 2% financing & `$9 MXN` SPEI fees, and Q2 friction impact
-   - **Automated `PROV_A` T+1 Matcher Retry:** idempotent next-day retry neutralizing `PROV_A`'s T+1 statement delay
-   - **Mexican Desktop ERP Double-Entry *Póliza* Preview & Export:** `CONTPAQi`, `Aspel COI`, and `SAP Business One` layouts (`SUM(Debit) == SUM(Credit)`, UTF-8 BOM CSV)
-   - **Live Dispatch Persistence:** confirming a batch persists live SPEI records directly into the `Payments` tab
-   - **Proactive SAT/ERP Disconnect Banner:** flags `AUTH_EXPIRED` / `AUTH_REVOKED` companies immediately
+2. **Customer-Facing End-to-End Feature (`Smart Reconciliation` — Option A + Option B Closed-Loop):**
+   Single-tenant AP payment, reconciliation, and ERP accounting workbench built with Clara's live BillPay Design System (`#011131` sidebar, `#A4EB71` lime accent, `#0853B6` primary CTAs, verbatim Clara SVG icons):
+   - **Unified Bulk + Individual Flows:** Pay individual SAT invoices (`Single payment` / `Invoices (SAT) → Pay Single`), upload Bulk CSVs (`Smart Bulk V3`), or resolve unmatched payments in one inbox.
+   - **Bulk AND Individual Manual Controls:** Multi-select checkboxes + floating **Bulk Action Bar** (`Accept Selected`, `Switch Funding in Bulk`, `Push Selected to ERP`) alongside an **Individual Interactive SAT Split Editor Drawer** (`1→N`, partial, manual CFDI pick).
+   - **Cost-Bounded Event-Driven Auto-Retry Engine (`Auto-Retry Queue`):** Zero blind polling — wakes **only** on `PROV_A` T+1 statement arrival or SAT CFDI delta, capped at **4 attempts** (`T+0 → T+1 PROV_A Statement → T+3d SAT Delta → T+7d Final Sweep → Dead-Letter Manual Queue`) to protect Clara compute.
+   - **Closed-Loop ERP Sync Agent & Two-Way Ledger Verification (`Accounting → ERP Sync`):** Automatically pushes balanced double-entry *pólizas* to **CONTPAQi / Aspel COI / SAP B1** via the Desktop Sync Agent — confirming both **(1) Sync Agent ACK (`POL-EGR-2026-XXXX`)** and **(2) ERP Ledger Balanced (`SUM(Debit) == SUM(Credit)`, `$0.00` variance)**. Includes offline local server queuing + discrete `Offline CSV Fallback`.
 
 ---
 
@@ -34,42 +30,36 @@ python3 -m unittest discover -s tests -v
 python3 -m billpay_app review --data-dir /path/to/8_csv_folder --out company_review.csv
 ```
 
-### 3. Launch the Interactive Clara-Native Web UI (`Smart Bulk V3` + `Internal Ops`)
+### 3. Launch the Interactive Clara-Native Web UI
 ```bash
 python3 -m billpay_app serve --data-dir /path/to/8_csv_folder --port 8765 --open
 ```
-*(Or open `http://127.0.0.1:8765` manually in any browser.)*
 
-### 4. Run `Smart Bulk V3` & Desktop ERP *Póliza* Export via CLI
+### 4. Run Smart Bulk Pre-Flight & Desktop ERP *Póliza* Export via CLI
 ```bash
 python3 -m billpay_app bulk-v3 \
   --data-dir /path/to/8_csv_folder \
-  --company CMP-10005 \
-  --batch samples/smart_bulk_v3_demo_batch.csv \
+  --company CMP-10116 \
   --erp-profile CONTPAQI \
   --export erp_poliza_contpaqi.csv
 ```
-Supported `--erp-profile` values: `CONTPAQI`, `ASPEL_COI`, `SAP_B1`.
 
 ---
 
-## 3-Minute Evaluator Walkthrough (Recommended Demo Path)
+## 3-Minute Evaluator Walkthrough (Closed-Loop Happy Path)
 
-Once `serve` is running at `http://127.0.0.1:8765`:
+Once `serve` is running at `http://127.0.0.1:8765` (defaults to **`CMP-10116 · DESKTOP_ERP · 51-250`**):
 
-1. **Pre-Flight Workbench & Live Credit/Fee Strip (`CMP-10005 · DESKTOP_ERP · 251+`):**
-   - Loads automatically with a 5-row realistic batch (`READY_AUTO_LINK`, `MULTI_INVOICE 1→N`, `SUGGESTED_PARTIAL`, `ROUNDING_TOLERANCE`, and `BLOCKED · DUPLICATE`).
-   - Toggle any row's **Method / Rail** dropdown (`Credit line · PROV_B` ↔ `Digital account · PROV_A`) and watch the **Live Credit Line Utilization & Fee Strip** recalculate immediately.
-2. **Test Real CSV Upload (Drag & Drop):**
-   - Click **`+ New bulk batch`** → upload `samples/smart_bulk_v3_demo_batch.csv` (or click **`Download V3 template`** to generate a live CSV for the active company).
-3. **Interactive SAT Invoice Split Editor:**
-   - Click **`Inspect / Edit`** on `SUP-34476` (`MULTI_INVOICE 1→N`).
-   - Check/uncheck open SAT CFDIs, edit MXN amounts, verify the live `$0.00 unallocated` bar, and click **`Apply Split & Confirm`**.
-4. **Mexican Desktop ERP Double-Entry *Póliza* Preview & Export:**
-   - Click **`Export ERP Poliza`** → switch between **CONTPAQi**, **Aspel COI**, and **SAP Business One** → verify `SUM(Debit) == SUM(Credit)` with CFDI UUIDs → download UTF-8 BOM CSV.
-5. **Live Dispatch Persistence + `PROV_A` T+1 Retry:**
-   - Click **`Confirm & Send Batch`** → confirm in modal → switch to the **`Payments`** tab to see the newly dispatched `SMART_BULK_V3` rows persisted live (with the duplicate safely excluded).
-   - Click **`Run PROV_A T+1 Retry`** to see before/after Q2 auto-match friction reduction.
-6. **Edge Cases & Isolated Internal Ops (Option F):**
-   - In the top company selector, switch to **`CMP-10016`** (`SAT_SYNC / AUTH_EXPIRED`) to trigger the red **`SAT disconnected`** pill and proactive reconnect banner.
-   - Click **`Internal Ops (F)`** at the bottom of the left sidebar to inspect `company_review.csv` (all 5 Annex 1 columns), filter high-friction Mid-Market accounts (`>15%`), or download `company_review.csv`.
+1. **Unified Bulk + Individual Actions (`Payments → SPEI → Smart Reconciliation`):**
+   - Select multiple rows with checkboxes → use the dark **Bulk Action Bar** to **Accept Selected** or **Switch Funding in Bulk** (`Credit · PROV_B` ↔ `Digital · PROV_A`) and watch the live **Credit Line & Fee Strip** recalculate.
+   - Click any row to open the **Individual SAT Split Editor Drawer** (`1→N`, partial, `$0.00 unallocated`), or click **`+ Single payment`** / **`Management → Invoices (SAT) → Pay Single`** to test individual payments.
+   - Click **`+ Bulk CSV`** to upload `samples/smart_bulk_v3_demo_batch.csv` (or download a fresh company template).
+2. **Closed-Loop ERP Sync & Two-Way Ledger Verification (`Send & Auto-Sync` → `Accounting → ERP Sync`):**
+   - Click **`Send & Auto-Sync`** → confirm in modal → you land directly in **`Accounting → ERP Sync`**, where the **Clara ERP Sync Agent** confirms every *póliza* (`POL-EGR-2026-XXXX`) AND the **ERP confirms `$0.00` ledger variance (`SUM(Debit) == SUM(Credit)`)** — zero manual CSV upload!
+   - Click **`Simulate Local Server Offline`** to see how the Sync Agent queues *pólizas* safely and auto-flushes on reconnect (with `Offline CSV Fallback` only as a secondary escape hatch).
+3. **Cost-Bounded Event-Driven Auto-Retry (`Auto-Retry Queue` tab):**
+   - Inspect the **4-attempt capped event-driven policy** (zero blind polling) on `CMP-10116`'s real pending `PROV_A` payments.
+   - Click **`Demo: Simulate T+1 Statement Arrival`** to watch real `PROV_A` payments recover automatically (`33.3% → 25.0%` Q2 friction) AND auto-sync straight into `Accounting → ERP Sync`.
+4. **Edge Cases & Isolated Internal Ops (`Option F`):**
+   - Switch company to **`CMP-10016`** to trigger the red **`SAT disconnected (AUTH_EXPIRED)`** pill and reconnect banner.
+   - Click **`Internal Ops (F)`** at the bottom of the sidebar to inspect `company_review.csv` (all 5 Annex 1 columns) and filter `>15%` high-friction Mid-Market accounts.

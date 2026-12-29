@@ -15,8 +15,10 @@ from decimal import Decimal
 from pathlib import Path
 
 from billpay_app.reconciliation import (
+    build_auto_retry_queue,
     export_desktop_erp_csv,
     load_company_context,
+    push_reconciled_to_erp_agent,
     run_prova_t1_retry,
     validate_bulk_batch,
 )
@@ -246,6 +248,36 @@ class TestSmartBulkV3Reconciliation(unittest.TestCase):
             list(rows[0].keys()),
             ["payment_id", "supplier_id", "amount_mxn", "funding", "provider", "uuid"],
         )
+
+    def test_cost_bounded_auto_retry_and_closed_loop_erp_sync(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_unseen_dataset(root)
+            ctx = load_company_context(root, "UNSEEN-02")
+
+            # 1. Event-driven cost-bounded Auto-Retry Queue (max 4 attempts)
+            q = build_auto_retry_queue(ctx)
+            self.assertEqual(q["policy"]["max_attempts"], 4)
+            self.assertEqual(q["summary"]["total_pending"], 1)
+            self.assertEqual(q["items"][0]["payment_id"], "P-02B")
+            self.assertEqual(q["items"][0]["retry_state"], "SCHEDULED_EVENT_RETRY")
+
+            # 2. Closed-loop ERP Sync Agent confirmation + ERP Ledger Balanced ($0.00 variance)
+            batch = [
+                {"payment_id": "S-1", "supplier_id": "SUP-A", "amount_mxn": "30000.00", "funding": "CREDIT_LINE", "provider": "PROV_B", "uuid": ""},
+            ]
+            res = validate_bulk_batch(ctx, batch)
+            erp_ok = push_reconciled_to_erp_agent("UNSEEN-02", res["rows"], erp_format="CONTPAQI", agent_online=True)
+            self.assertTrue(erp_ok["all_balanced"])
+            self.assertEqual(erp_ok["total_variance_mxn"], "0.00")
+            self.assertEqual(erp_ok["receipts"][0]["agent_status"], "SYNC_AGENT_CONFIRMED")
+            self.assertEqual(erp_ok["receipts"][0]["erp_ledger_status"], "ERP_LEDGER_BALANCED")
+            self.assertTrue(erp_ok["receipts"][0]["erp_poliza_id"].startswith("POL-EGR-2026-"))
+
+            # 3. Offline local ERP server queues safely for Agent retry
+            erp_off = push_reconciled_to_erp_agent("UNSEEN-02", res["rows"], erp_format="ASPEL_COI", agent_online=False)
+            self.assertEqual(erp_off["receipts"][0]["agent_status"], "QUEUED_AGENT_RETRY")
+            self.assertEqual(erp_off["receipts"][0]["erp_ledger_status"], "PENDING_LOCAL_SERVER")
 
 
 if __name__ == "__main__":
