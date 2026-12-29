@@ -63,3 +63,16 @@ Once `serve` is running at `http://127.0.0.1:8765` (defaults to **`CMP-10116 · 
 4. **Edge Cases & Strictly Isolated Internal Ops (`Option F`):**
    - Switch company to **`CMP-10016`** to trigger the red **`SAT disconnected (AUTH_EXPIRED)`** pill and reconnect banner.
    - Note that the customer UI at `/` has **zero internal controls** (pure single-tenant BillPay). Clara's internal Annex 1 triage tool (`company_review.csv`) runs via CLI (`python3 -m billpay_app review ...`) or separately at **`http://127.0.0.1:8765/internal`**.
+
+---
+
+## Technical & Product Documentation (`docs/`)
+All supporting product, strategy, engineering, and design artifacts referenced in the One-Page Executive Memo are bundled in `docs/`:
+- `docs/02-PRD-Smart-Bulk-V3-End-to-End-Reconciliation.docx` — Full PRD (v1.3) including Alpha→Beta→Pilot→GA rollout, PMM/CARE/CS/Ops enablement playbook, and BPMN 4-Swimlane diagram
+- `docs/03-PRD-Company-Review-Deterministic-Engine.docx` — Deterministic Annex 1 (`company_review.csv`) contract & pipeline spec
+- `docs/05-Engineering-Capacity-Allocation-72-Weeks-BillPay-MX.docx` — Line-item breakdown of all 72 engineering weeks (79% Backend/ERP Infra vs. 21% UI/QA)
+- `docs/01-Phase2-Strategy-Roadmap-and-Market-Fit-BillPay-MX.pdf` — 24-week dependency-locked Gantt, financial model vs. Option C, and CPO trade-off defense
+- `docs/04-UI-UX-Design-Spec-Smart-Bulk-V3-Clara-BillPay.pdf` — Clara Design System tokens, component library, and 8 edge-case UI states
+- `docs/Smart-Bulk-V3-E2E-Walkthrough-BillPay-MX.pptx` — 10-slide Keynote-grade E2E visual walkthrough
+- `docs/03-Executive-Problem-Synthesis-and-Prototype-Decision-BillPay-MX.pdf` — Phase 1 forensic discovery synthesis & SQLite metrics
+
