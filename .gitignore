@@ -2,5 +2,7 @@ __pycache__/
 *.pyc
 .DS_Store
 *.egg-info/
+data/
 company_review.csv
 erp_reconciliation.csv
+*_poliza*.csv

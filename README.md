@@ -68,6 +68,7 @@ Once `serve` is running at `http://127.0.0.1:8765` (defaults to **`CMP-10116 · 
 
 ## Technical & Product Documentation (`docs/`)
 All supporting product, strategy, engineering, and design artifacts referenced in the One-Page Executive Memo are bundled in `docs/`:
+- `docs/BillPay-Mexico-One-Page-Memo-Juan-Bustamante.pdf` — Official 1-Page Executive Decision Memo (December 29, 2026)
 - `docs/02-PRD-Smart-Bulk-V3-End-to-End-Reconciliation.docx` — Full PRD (v1.3) including Alpha→Beta→Pilot→GA rollout, PMM/CARE/CS/Ops enablement playbook, and BPMN 4-Swimlane diagram
 - `docs/03-PRD-Company-Review-Deterministic-Engine.docx` — Deterministic Annex 1 (`company_review.csv`) contract & pipeline spec
 - `docs/05-Engineering-Capacity-Allocation-72-Weeks-BillPay-MX.docx` — Line-item breakdown of all 72 engineering weeks (79% Backend/ERP Infra vs. 21% UI/QA)
